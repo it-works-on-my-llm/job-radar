@@ -1,1 +1,21 @@
-# job-radar
+# Job Radar
+
+A fast, private desktop app that finds new job postings early and shows only the ones worth applying to.
+
+Status: early development. There's nothing to download yet.
+
+## What it does
+
+- Checks company career boards first, where new postings appear soonest, plus LinkedIn and Indeed without signing in.
+- Gives every posting a 0-100 score that explains itself, and you can tune the rules behind it.
+- Runs only while it's open. Nothing keeps going in the background.
+- Has no telemetry. Your data stays on your computer.
+- Works on Windows, macOS and Linux.
+
+## Roadmap
+
+See what's done, what's in progress and what's planned on the [public roadmap](https://github.com/users/it-works-on-my-llm/projects/2/views/1).
+
+## License
+
+Job Radar is released under the [MIT License](LICENSE).
