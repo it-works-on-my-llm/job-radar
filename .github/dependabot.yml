@@ -50,6 +50,3 @@ updates:
       - dependency-name: "*"
         versions:
           - ">= 10.0.500"
-        update-types:
-          - version-update:semver-major
-          - version-update:semver-minor
