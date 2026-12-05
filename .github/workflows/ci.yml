@@ -1,0 +1,154 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  AVALONIA_TELEMETRY_OPTOUT: "1"
+  TESTINGPLATFORM_TELEMETRY_OPTOUT: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build-test:
+    name: build-test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest, macos-26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore --locked-mode
+
+      - name: Build
+        run: dotnet build -c Release --no-restore 2>&1 | tee build.log
+
+      - name: Test
+        run: dotnet test -c Release --no-build 2>&1 | tee test.log
+
+      - name: Fail if a log mentions "requires telemetry"
+        run: |
+          if grep -qi "requires telemetry" build.log test.log; then
+            echo "::error::A build or test log mentions 'requires telemetry'."
+            grep -i "requires telemetry" build.log test.log
+            exit 1
+          fi
+          echo "No 'requires telemetry' in the logs."
+
+  format:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Restore
+        run: dotnet restore --locked-mode
+
+      - name: Check formatting
+        run: dotnet format --verify-no-changes --no-restore
+
+  aot:
+    name: aot (${{ matrix.rid }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            rid: win-x64
+          - runner: windows-11-arm
+            rid: win-arm64
+          - runner: macos-26
+            rid: osx-arm64
+          - runner: macos-26-intel
+            rid: osx-x64
+          - runner: ubuntu-22.04
+            rid: linux-x64
+          - runner: ubuntu-22.04-arm
+            rid: linux-arm64
+    env:
+      RID: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Install Native AOT prerequisites (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang zlib1g-dev
+
+      - name: Publish every PublishAot project
+        run: |
+          projects=$(grep -rlE --include='*.csproj' '<PublishAot>[[:space:]]*true[[:space:]]*</PublishAot>' . || true)
+          if [ -z "$projects" ]; then
+            echo "::notice::No project sets PublishAot yet. The spikes (#10, #11) add the first ones."
+            exit 0
+          fi
+          for project in $projects; do
+            echo "Publishing $project for $RID"
+            dotnet publish "$project" -c Release -r "$RID" -warnaserror 2>&1 | tee publish.log
+            if grep -qE "warning (IL[0-9]+|AOT)|: warning " publish.log; then
+              echo "::error::$project produced trim, AOT or other warnings for $RID."
+              exit 1
+            fi
+          done
+
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [build-test, format, aot]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Check every job succeeded
+        env:
+          BUILD_TEST: ${{ needs.build-test.result }}
+          FORMAT: ${{ needs.format.result }}
+          AOT: ${{ needs.aot.result }}
+        run: |
+          echo "build-test: $BUILD_TEST"
+          echo "format:     $FORMAT"
+          echo "aot:        $AOT"
+          if [ "$BUILD_TEST" != "success" ] || [ "$FORMAT" != "success" ] || [ "$AOT" != "success" ]; then
+            echo "::error::Not every job succeeded."
+            exit 1
+          fi
