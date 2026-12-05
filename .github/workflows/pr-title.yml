@@ -1,0 +1,56 @@
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  pr-title:
+    name: PR title
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the title follows Conventional Commits
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          types="feat|fix|docs|chore|ci|refactor|test|perf|build|style"
+          scopes="ui|data|sources|extraction|rating|api|packaging|ci|deps|docs|repo"
+          pattern="^($types)(\(($scopes)\))?!?: (.+)$"
+          example="feat(rating): show the score breakdown in the detail view"
+
+          max=72
+          if [ "$PR_AUTHOR" = "dependabot[bot]" ]; then
+            max=100
+          fi
+
+          fail() {
+            echo "::error::$1"
+            echo "Title:   $PR_TITLE"
+            echo "Example: $example"
+            exit 1
+          }
+
+          if ! [[ "$PR_TITLE" =~ $pattern ]]; then
+            fail "The title must be 'type(scope): subject' or 'type: subject'. Types: $types. Scopes: $scopes. An optional '!' goes before the colon."
+          fi
+          subject="${BASH_REMATCH[4]}"
+
+          if ! [[ "$subject" =~ ^[a-z] ]]; then
+            fail "The subject after ': ' must start with a lowercase letter."
+          fi
+          if [[ "$subject" == *. ]]; then
+            fail "The subject must not end with a period."
+          fi
+          if [ "${#PR_TITLE}" -gt "$max" ]; then
+            fail "The title is ${#PR_TITLE} characters; the limit is $max."
+          fi
+
+          echo "PR title OK: $PR_TITLE"
