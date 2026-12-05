@@ -1,0 +1,26 @@
+# Normalize text to LF in the repository and working tree
+* text=auto eol=lf
+
+# Windows scripts keep CRLF
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Binary files
+*.png   binary
+*.jpg   binary
+*.ico   binary
+*.icns  binary
+*.gif   binary
+*.zip   binary
+*.gz    binary
+*.db    binary
+*.dll   binary
+*.so    binary
+*.dylib binary
+*.exe   binary
+*.snk   binary
+*.ttf   binary
+*.otf   binary
+*.woff  binary
+*.woff2 binary
