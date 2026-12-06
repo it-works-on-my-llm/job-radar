@@ -123,14 +123,34 @@ jobs:
             echo "::notice::No project sets PublishAot yet. The spikes (#10, #11) add the first ones."
             exit 0
           fi
-          for project in $projects; do
+          while IFS= read -r project; do
+            name=$(basename "$project" .csproj)
+            out="aot-out/$name"
             echo "Publishing $project for $RID"
-            dotnet publish "$project" -c Release -r "$RID" -warnaserror 2>&1 | tee publish.log
+            dotnet publish "$project" -c Release -r "$RID" -warnaserror -o "$out" < /dev/null 2>&1 | tee publish.log
             if grep -qE "warning (IL[0-9]+|AOT)|: warning " publish.log; then
               echo "::error::$project produced trim, AOT or other warnings for $RID."
               exit 1
             fi
-          done
+            if grep -qi "requires telemetry" publish.log; then
+              echo "::error::The publish log for $project mentions 'requires telemetry'."
+              exit 1
+            fi
+
+            case "$(dirname "$project")" in
+              smoke/* | ./smoke/*)
+                exe="$out/$name"
+                if [ "$RUNNER_OS" = "Windows" ]; then
+                  exe="$exe.exe"
+                fi
+                echo "Running smoke test $exe"
+                if ! "$exe" < /dev/null; then
+                  echo "::error::Smoke test $name failed on $RID."
+                  exit 1
+                fi
+                ;;
+            esac
+          done <<< "$projects"
 
   ci-ok:
     name: CI OK
