@@ -166,7 +166,7 @@ internal static class SmokeTest
         upsert.Parameters.AddWithValue("$title", title);
         upsert.Parameters.AddWithValue("$company", company);
         upsert.Parameters.AddWithValue("$updated", 1_765_000_000L + i);
-        var id = (long)upsert.ExecuteScalar()!;
+        var id = Convert.ToInt64(upsert.ExecuteScalar(), CultureInfo.InvariantCulture);
 
         using var delete = connection.CreateCommand();
         delete.CommandText = "DELETE FROM posting_fts WHERE rowid = $id;";
@@ -186,7 +186,7 @@ internal static class SmokeTest
         using var command = connection.CreateCommand();
         command.CommandText = "SELECT count(*) FROM posting_fts WHERE posting_fts MATCH $term;";
         command.Parameters.AddWithValue("$term", term);
-        return (long)command.ExecuteScalar()!;
+        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
     }
 
     private static List<PostingRow> ReadRows(SqliteConnection connection)
