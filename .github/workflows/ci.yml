@@ -79,6 +79,14 @@ jobs:
       - name: Check formatting
         run: dotnet format --verify-no-changes --no-restore
 
+      - name: Ban reflection bindings
+        run: |
+          if grep -rniE --include='*.axaml' --include='*.cs' 'ReflectionBinding|x:CompileBindings[[:space:]]*=[[:space:]]*"false"' src tests; then
+            echo "::error::Views must use compiled bindings: no ReflectionBinding and no x:CompileBindings=\"False\"."
+            exit 1
+          fi
+          echo "No reflection bindings under src/ or tests/."
+
   aot:
     name: aot (${{ matrix.rid }})
     runs-on: ${{ matrix.runner }}
@@ -151,6 +159,32 @@ jobs:
                 ;;
             esac
           done <<< "$projects"
+
+      - name: Install Xvfb (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y xvfb
+
+      - name: Run the app smoke test
+        run: |
+          exe="aot-out/JobRadar.App/JobRadar.App"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            exe="$exe.exe"
+          fi
+          if [ ! -f "$exe" ]; then
+            echo "::error::$exe was not published."
+            exit 1
+          fi
+          echo "Binary size: $(wc -c < "$exe") bytes"
+          echo "Running $exe --smoke"
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a "$exe" --smoke < /dev/null || status=$?
+          else
+            "$exe" --smoke < /dev/null || status=$?
+          fi
+          if [ "${status:-0}" -ne 0 ]; then
+            echo "::error::The app smoke test failed on $RID with exit code $status."
+            exit 1
+          fi
 
   ci-ok:
     name: CI OK

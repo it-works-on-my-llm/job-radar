@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:JobRadar.App.ViewModels"
+        x:Class="JobRadar.App.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding Title}"
+        Width="900"
+        Height="600">
+  <DockPanel Margin="16">
+    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">
+      <SelectableTextBlock x:Name="SummaryText" TextWrapping="Wrap">
+        <Run Text="{Binding Title}" FontWeight="Bold" />
+        <Run Text=" shows " />
+        <Run Text="{Binding Summary}" FontStyle="Italic" />
+        <Run Text=" " />
+        <Run Text="View posting"
+             Foreground="{DynamicResource HyperlinkButtonForeground}"
+             TextDecorations="Underline" />
+      </SelectableTextBlock>
+      <Button Content="Select first" Command="{Binding SelectFirstCommand}" />
+    </StackPanel>
+    <ListBox x:Name="PostingList"
+             ItemsSource="{Binding Postings}"
+             SelectedItem="{Binding SelectedPosting}">
+      <ListBox.ItemsPanel>
+        <ItemsPanelTemplate>
+          <VirtualizingStackPanel />
+        </ItemsPanelTemplate>
+      </ListBox.ItemsPanel>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:Posting">
+          <StackPanel>
+            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding Company}" />
+          </StackPanel>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</Window>
