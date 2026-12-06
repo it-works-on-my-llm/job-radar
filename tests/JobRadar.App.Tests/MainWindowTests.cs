@@ -23,7 +23,7 @@ public sealed class MainWindowTests
             .FirstOrDefault()?
             .Text;
 
-        Assert.Equal(SmokeRun.ExpectedFirstItemText, firstText);
+        Assert.Equal("Software Engineer #1", firstText);
         Assert.Equal(MainWindowViewModel.PostingCount, list.ItemCount);
     }
 }
