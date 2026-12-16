@@ -91,6 +91,29 @@ public sealed class FetchSchedulerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ABoardReAddedDuringItsRunWaitsForIt()
+    {
+        var x = await Add("x", true);
+        var release = new TaskCompletionSource();
+        _behavior = (_, ct) => release.Task.WaitAsync(ct);
+        await using var scheduler = new FetchScheduler(_store, Record, _time, new Random(7));
+        scheduler.Start();
+        await ManualTime.Until(() => Runs("x") == 1);
+
+        await _store.SetStatusAsync(x, SourceStatus.Disabled, TestContext.Current.CancellationToken);
+        scheduler.Refresh();
+        await _store.SetStatusAsync(x, SourceStatus.Active, TestContext.Current.CancellationToken);
+        scheduler.Refresh();
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Equal(1, Runs("x"));
+
+        release.SetResult();
+        await ManualTime.Until(() => scheduler.IsIdle);
+        Assert.Equal(2, Runs("x"));
+        Assert.False(_overlapped);
+    }
+
+    [Fact]
     public async Task AtMostTheWorkerCountRunAtOnce()
     {
         foreach (var board in new[] { "a", "b", "c", "d" })

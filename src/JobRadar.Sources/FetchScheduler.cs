@@ -23,6 +23,9 @@ public sealed class FetchScheduler : IAsyncDisposable
     private readonly Dictionary<long, Board> _boards = [];
     private readonly PriorityQueue<(long Id, int Version), (DateTimeOffset At, long Order)> _queue = new();
     private readonly HashSet<Task> _running = [];
+
+    // By id, not on the board object, so a board dropped and re-added mid-run can't overlap itself.
+    private readonly HashSet<long> _runningIds = [];
     private TaskCompletionSource _wake = NewWake();
     private (Task Wake, Task Delay)? _sleep;
     private Task? _loop;
@@ -238,14 +241,15 @@ public sealed class FetchScheduler : IAsyncDisposable
             }
 
             _queue.Dequeue();
-            if (board.Running)
+            if (_runningIds.Contains(entry.Id))
             {
-                // Due while running: it runs again right after.
+                // Due while a run of this board is going (even one from before it was re-added):
+                // it runs again right after.
                 board.RunAgain = true;
                 continue;
             }
 
-            board.Running = true;
+            _runningIds.Add(entry.Id);
             _inFlight++;
             sleep = TimeSpan.Zero;
             return board;
@@ -284,13 +288,22 @@ public sealed class FetchScheduler : IAsyncDisposable
     {
         lock (_lock)
         {
-            board.Running = false;
+            _runningIds.Remove(board.Row.Id);
             _inFlight--;
-            if (!_stop.IsCancellationRequested && _boards.TryGetValue(board.Row.Id, out var current) && current == board)
+            if (!_stop.IsCancellationRequested && _boards.TryGetValue(board.Row.Id, out var current))
             {
-                var interval = board.Row.Starred ? StarredInterval : Interval;
-                Schedule(board, board.RunAgain ? DateTimeOffset.MinValue : _time.GetUtcNow() + (interval * (1 + Jitter())));
-                board.RunAgain = false;
+                if (current.RunAgain)
+                {
+                    current.RunAgain = false;
+                    Schedule(current, DateTimeOffset.MinValue);
+                }
+                else if (current == board)
+                {
+                    var interval = board.Row.Starred ? StarredInterval : Interval;
+                    Schedule(board, _time.GetUtcNow() + (interval * (1 + Jitter())));
+                }
+
+                // Otherwise the board was re-added and its own first run is still queued.
             }
 
             _wake.TrySetResult();
@@ -309,8 +322,6 @@ public sealed class FetchScheduler : IAsyncDisposable
         public required SourceRow Row { get; set; }
 
         public int Version { get; set; }
-
-        public bool Running { get; set; }
 
         public bool RunAgain { get; set; }
     }
