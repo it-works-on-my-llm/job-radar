@@ -1,4 +1,9 @@
+using System.IO.Compression;
 using System.Net;
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json.Nodes;
 using JobRadar.Sources.Http;
@@ -60,6 +65,7 @@ public sealed class HttpFetcherTests
     [InlineData(500, FetchOutcome.ServerError)]
     [InlineData(503, FetchOutcome.ServerError)]
     [InlineData(302, FetchOutcome.Redirect)]
+    [InlineData(300, FetchOutcome.Redirect)]
     public async Task StatusCodesAreClassified(int status, FetchOutcome outcome)
     {
         var result = await Fetch(new StubHandler().On(Jobs, _ => Response(status, "x")));
@@ -69,12 +75,14 @@ public sealed class HttpFetcherTests
     }
 
     [Fact]
-    public async Task RedirectsAreNotFollowedYet()
+    public void PublicConstructorKeepsDefaultCertificateValidation()
     {
-        var stub = new StubHandler().On(Jobs, _ => Redirect(302, "/elsewhere"));
+        using var fetcher = new HttpFetcher();
+        var handler = Assert.IsType<SocketsHttpHandler>(fetcher.Handler);
 
-        Assert.Equal(FetchOutcome.Redirect, (await Fetch(stub)).Outcome);
-        Assert.Single(stub.Requests);
+        Assert.Null(handler.SslOptions.RemoteCertificateValidationCallback);
+        Assert.Equal((false, false, false), (handler.AllowAutoRedirect, handler.UseCookies, handler.UseProxy));
+        Assert.Equal(DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli, handler.AutomaticDecompression);
     }
 
     [Fact]
@@ -129,6 +137,69 @@ public sealed class HttpFetcherTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Fetch(slow, token: caller.Token));
     }
 
+    [Fact]
+    public async Task SameHostRedirectsAreFollowed()
+    {
+        var stub = new StubHandler()
+            .On(Jobs, _ => Redirect(302, "/v2/jobs"))
+            .On("https://api.example.com/v2/jobs", _ => Redirect(301, "https://cdn.example.com/jobs.json"))
+            .On("https://cdn.example.com/jobs.json", _ => Response(200, "moved"));
+
+        var result = await Fetch(stub);
+
+        Assert.Equal((FetchOutcome.Ok, "https://cdn.example.com/jobs.json"), (result.Outcome, result.FinalUrl?.AbsoluteUri));
+        Assert.All(stub.Requests, r => Assert.Equal(RequestBuilder.UserAgent, r.Request.Headers.NonValidated["User-Agent"].ToString()));
+    }
+
+    [Theory]
+    [InlineData("https://evil.example.net/jobs", "evil.example.net")]
+    [InlineData("http://api.example.com/jobs", "api.example.com")]
+    [InlineData("https://user@api.example.com/jobs", "api.example.com")]
+    public async Task OffHostRedirectsStop(string location, string host)
+    {
+        var result = await Fetch(new StubHandler().On(Jobs, _ => Redirect(302, location)));
+
+        Assert.Equal((FetchOutcome.OffHostRedirect, 302, host), (result.Outcome, result.StatusCode, result.RedirectHost));
+    }
+
+    [Fact]
+    public async Task SixRedirectsAreTooMany()
+    {
+        var stub = new StubHandler().On(Jobs, _ => Redirect(302, "/r1"));
+        for (var i = 1; i <= 5; i++)
+        {
+            var next = $"/r{i + 1}";
+            stub.On($"https://api.example.com/r{i}", _ => Redirect(307, next));
+        }
+
+        var result = await Fetch(stub);
+
+        Assert.Equal(FetchOutcome.TooManyRedirects, result.Outcome);
+        Assert.Equal(6, stub.Requests.Count);
+    }
+
+    [Theory]
+    [InlineData(303, "GET", null)]
+    [InlineData(302, "GET", null)]
+    [InlineData(307, "POST", "{\"q\":1}")]
+    [InlineData(308, "POST", "{\"q\":1}")]
+    public async Task RedirectsAfterPostChangeOrKeepTheMethod(int status, string method, string? body)
+    {
+        var stub = new StubHandler()
+            .On(Jobs, _ => Redirect(status, "/next"))
+            .On("https://api.example.com/next", _ => Response(200, "ok"));
+
+        await Fetch(stub, d =>
+        {
+            d["list"]!["request"]!["method"] = "POST";
+            d["list"]!["request"]!["body"] = JsonNode.Parse("{\"q\":1}");
+        });
+
+        Assert.Equal(("POST", "{\"q\":1}"), (stub.Requests[0].Method.Method, stub.Requests[0].Body));
+        Assert.Equal((method, body), (stub.Requests[1].Method.Method, stub.Requests[1].Body));
+        Assert.NotSame(stub.Requests[0].Request, stub.Requests[1].Request);
+    }
+
     [Theory]
     [InlineData("120", 120)]
     [InlineData("date+90", 90)]
@@ -158,7 +229,64 @@ public sealed class HttpFetcherTests
         Assert.Equal((FetchOutcome.NotModified, null), (result.Outcome, result.Body));
     }
 
+    [Theory]
+    [InlineData("gzip")]
+    [InlineData("br")]
+    public async Task CompressedBodiesAreDecoded(string encoding)
+    {
+        var text = string.Concat(Enumerable.Repeat("compressed job data ", 20));
+        using var packed = new MemoryStream();
+        await using (Stream zip = encoding == "gzip" ? new GZipStream(packed, CompressionLevel.Optimal, true) : new BrotliStream(packed, CompressionLevel.Optimal, true))
+        {
+            zip.Write(Encoding.UTF8.GetBytes(text));
+        }
+
+        var result = await FetchOverTls(packed.ToArray(), encoding);
+
+        Assert.Equal((FetchOutcome.Ok, text), (result.Outcome, Encoding.UTF8.GetString(result.Body!)));
+    }
+
     private static CancellationToken Token => TestContext.Current.CancellationToken;
+
+    // The real SocketsHttpHandler against a loopback TLS server, so decompression is the handler's own.
+    private static async Task<FetchResponse> FetchOverTls(byte[] compressed, string encoding)
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=api.example.com", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var ephemeral = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        using var certificate = X509CertificateLoader.LoadPkcs12(ephemeral.Export(X509ContentType.Pfx), null);
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var server = Task.Run(async () =>
+        {
+            using var client = await listener.AcceptTcpClientAsync(Token);
+            await using var tls = new SslStream(client.GetStream());
+            await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, Token);
+            var seen = new StringBuilder();
+            var buffer = new byte[4096];
+            while (!seen.ToString().Contains("\r\n\r\n", StringComparison.Ordinal) && await tls.ReadAsync(buffer, Token) is > 0 and var n)
+            {
+                seen.Append(Encoding.ASCII.GetString(buffer, 0, n));
+            }
+
+            await tls.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Encoding: {encoding}\r\nContent-Length: {compressed.Length}\r\nConnection: close\r\n\r\n"), Token);
+            await tls.WriteAsync(compressed, Token);
+        }, Token);
+
+        var handler = HttpFetcher.CreateHandler(null);
+        handler.ConnectCallback = async (_, ct) =>
+        {
+            var socket = new Socket(SocketType.Stream, ProtocolType.Tcp);
+            await socket.ConnectAsync(listener.LocalEndpoint, ct);
+            return new NetworkStream(socket, ownsSocket: true);
+        };
+        handler.SslOptions.RemoteCertificateValidationCallback = (_, cert, _, _) => cert?.GetCertHashString() == certificate.GetCertHashString();
+        using var fetcher = new HttpFetcher(handler);
+        var definition = Compile();
+        var result = await fetcher.SendAsync(definition, RequestBuilder.Build(definition, definition.Definition.List!.Request!, new(Board: "acme")), null, Token);
+        await server;
+        return result;
+    }
 
     private static async Task<FetchResponse> Fetch(StubHandler stub, Action<JsonNode>? tweak = null, ConditionalHeaders? conditional = null, CancellationToken? token = null)
     {

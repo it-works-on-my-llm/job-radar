@@ -6,7 +6,7 @@ namespace JobRadar.Sources.Http;
 public enum FetchOutcome
 {
     Ok, NotModified, NotFound, Blocked, ClientError, ServerError,
-    Redirect, TooLarge, Timeout, NetworkError, BuildError,
+    Redirect, OffHostRedirect, TooManyRedirects, TooLarge, Timeout, NetworkError, BuildError,
 }
 
 /// <summary>Validators from the last successful fetch, sent as If-None-Match and If-Modified-Since.</summary>
@@ -14,14 +14,16 @@ public sealed record ConditionalHeaders(string? ETag, string? LastModified);
 
 /// <summary>
 /// Everything kept from a response; nothing else is logged or stored. Body is set only for Ok.
+/// RedirectHost names only the host of a refused redirect.
 /// </summary>
 public sealed record FetchResponse(
     FetchOutcome Outcome, int? StatusCode = null, Uri? FinalUrl = null, byte[]? Body = null, string? ContentType = null,
-    string? ETag = null, string? LastModified = null, string? Link = null, TimeSpan? RetryAfter = null);
+    string? ETag = null, string? LastModified = null, string? Link = null, TimeSpan? RetryAfter = null, string? RedirectHost = null);
 
 /// <summary>The app's one HttpClient: no cookies, no automatic redirects, a cap on every body.</summary>
 public sealed class HttpFetcher : IDisposable
 {
+    public const int MaxRedirects = 5;
     private static readonly TimeSpan _maxRetryAfter = TimeSpan.FromHours(24);
     private readonly HttpClient _client;
     private readonly TimeProvider _time;
@@ -34,6 +36,7 @@ public sealed class HttpFetcher : IDisposable
 
     internal HttpFetcher(HttpMessageHandler handler, TimeProvider? time = null)
     {
+        Handler = handler;
         _client = new HttpClient(handler)
         {
             Timeout = System.Threading.Timeout.InfiniteTimeSpan,
@@ -43,8 +46,15 @@ public sealed class HttpFetcher : IDisposable
         _time = time ?? TimeProvider.System;
     }
 
+    /// <summary>The handler in use, so tests can check the public constructor's settings.</summary>
+    internal HttpMessageHandler Handler { get; }
+
     public void Dispose() => _client.Dispose();
 
+    /// <summary>
+    /// Internal so only tests can adjust it (to trust a throwaway loopback certificate). No public
+    /// constructor or setting changes certificate validation.
+    /// </summary>
     internal static SocketsHttpHandler CreateHandler(Uri? proxy) => new()
     {
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
@@ -58,7 +68,8 @@ public sealed class HttpFetcher : IDisposable
     };
 
     /// <summary>
-    /// Sends a built request. A timeout gives Timeout; the caller's own cancellation throws.
+    /// Sends a built request, following at most five redirects by hand. A timeout gives Timeout;
+    /// the caller's own cancellation throws.
     /// </summary>
     public async Task<FetchResponse> SendAsync(CompiledDefinition definition, BuildResult request, ConditionalHeaders? conditional, CancellationToken cancellationToken)
     {
@@ -72,14 +83,41 @@ public sealed class HttpFetcher : IDisposable
         var maxBytes = definition.Definition.Limits?.MaxBytes ?? EngineLimits.MaxBytes;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(definition.Definition.Limits?.TimeoutSeconds ?? EngineLimits.TimeoutSeconds));
+        var method = first.Method;
         var body = first.Content is null ? null : await first.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         var bodyType = first.Content?.Headers.ContentType;
         try
         {
-            // A fresh message: the caller's request is never sent or changed.
-            using var message = CreateMessage(first, first.Method, uri, body, bodyType, conditional);
-            using var response = await _client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
-            return await Complete(response, uri, maxBytes, timeout.Token).ConfigureAwait(false);
+            for (var hop = 0; ; hop++)
+            {
+                // A fresh message every hop: a sent HttpRequestMessage is never reused.
+                using var message = CreateMessage(first, method, uri, body, bodyType, conditional);
+                using var response = await _client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                var status = (int)response.StatusCode;
+                if (status is 301 or 302 or 303 or 307 or 308 && response.Headers.Location is { } location)
+                {
+                    if (hop == MaxRedirects)
+                    {
+                        return new(FetchOutcome.TooManyRedirects, status, uri);
+                    }
+
+                    var next = new Uri(uri, location);
+                    if (!RequestBuilder.IsAllowed(definition, next))
+                    {
+                        return new(FetchOutcome.OffHostRedirect, status, uri, RedirectHost: next.IdnHost);
+                    }
+
+                    if (status is 301 or 302 or 303)
+                    {
+                        (method, body) = (HttpMethod.Get, null);
+                    }
+
+                    uri = next;
+                    continue;
+                }
+
+                return await Complete(response, uri, maxBytes, timeout.Token).ConfigureAwait(false);
+            }
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -144,7 +182,7 @@ public sealed class HttpFetcher : IDisposable
         >= 200 and < 300 => FetchOutcome.Ok,
         304 => FetchOutcome.NotModified,
 
-        // Not followed yet: part 3c replaces this with manual redirects to allowed hosts.
+        // A redirect that can't be followed: no Location, or 300, 305 and the like.
         >= 300 and < 400 => FetchOutcome.Redirect,
         404 or 410 => FetchOutcome.NotFound,
         401 or 403 or 429 or 999 => FetchOutcome.Blocked,
