@@ -73,10 +73,10 @@ public static class Db
         }
     }
 
-    /// <summary>Applies a pragma set from <see cref="DbPragmas"/>, the only source of pragma text.</summary>
-    internal static void ApplyPragmas(SqliteConnection connection, IReadOnlyList<(string Name, string Value)> pragmas)
+    /// <summary>Applies the <see cref="DbPragmas"/> set for a role, the only source of pragma text.</summary>
+    internal static void ApplyPragmas(SqliteConnection connection, ConnectionRole role)
     {
-        foreach (var (name, value) in pragmas)
+        foreach (var (name, value) in DbPragmas.For(role))
         {
             using var command = Create(connection, new Sql($"PRAGMA {name} = {value};", []));
             command.ExecuteNonQuery();

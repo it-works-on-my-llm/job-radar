@@ -15,14 +15,14 @@ public static class DbConnections
 
     /// <summary>Opens the single writer connection: read-write, creates the file, not pooled.</summary>
     public static SqliteConnection OpenWriter(string path) =>
-        Open(path, SqliteOpenMode.ReadWriteCreate, pooling: false, DbPragmas.Writer);
+        Open(path, SqliteOpenMode.ReadWriteCreate, pooling: false, ConnectionRole.Writer);
 
     /// <summary>Opens a read-only, pooled reader connection.</summary>
     public static SqliteConnection OpenReader(string path) =>
-        Open(path, SqliteOpenMode.ReadOnly, pooling: true, DbPragmas.Reader);
+        Open(path, SqliteOpenMode.ReadOnly, pooling: true, ConnectionRole.Reader);
 
     private static SqliteConnection Open(
-        string path, SqliteOpenMode mode, bool pooling, IReadOnlyList<(string Name, string Value)> pragmas)
+        string path, SqliteOpenMode mode, bool pooling, ConnectionRole role)
     {
         _ = _initialized.Value;
         var connectionString = new SqliteConnectionStringBuilder
@@ -36,7 +36,7 @@ public static class DbConnections
         try
         {
             connection.Open();
-            Db.ApplyPragmas(connection, pragmas);
+            Db.ApplyPragmas(connection, role);
             return connection;
         }
         catch

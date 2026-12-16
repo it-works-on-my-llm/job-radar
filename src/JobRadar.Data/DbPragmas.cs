@@ -21,7 +21,7 @@ public static class DbPragmas
     public const int ReaderCacheSizeKib = -4096;
 
     /// <summary>The writer's set. page_size and auto_vacuum only take effect on a new database.</summary>
-    internal static readonly IReadOnlyList<(string Name, string Value)> Writer =
+    private static readonly IReadOnlyList<(string Name, string Value)> _writer =
     [
         ("busy_timeout", Text(BusyTimeoutMs)),
         ("page_size", Text(PageSize)),
@@ -36,7 +36,7 @@ public static class DbPragmas
     ];
 
     /// <summary>The readers' set: no page_size or auto_vacuum setup, and a smaller cache.</summary>
-    internal static readonly IReadOnlyList<(string Name, string Value)> Reader =
+    private static readonly IReadOnlyList<(string Name, string Value)> _reader =
     [
         ("busy_timeout", Text(BusyTimeoutMs)),
         ("journal_mode", JournalMode),
@@ -48,5 +48,20 @@ public static class DbPragmas
         ("cache_size", Text(ReaderCacheSizeKib)),
     ];
 
+    /// <summary>The pragma set for a connection role; the only way pragma text reaches <see cref="Db"/>.</summary>
+    internal static IReadOnlyList<(string Name, string Value)> For(ConnectionRole role) => role switch
+    {
+        ConnectionRole.Writer => _writer,
+        ConnectionRole.Reader => _reader,
+        _ => throw new ArgumentOutOfRangeException(nameof(role), role, null),
+    };
+
     private static string Text(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
+
+/// <summary>Which pragma set a connection gets: the single writer or a read-only reader.</summary>
+internal enum ConnectionRole
+{
+    Writer,
+    Reader,
 }
