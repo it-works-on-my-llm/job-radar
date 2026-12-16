@@ -73,6 +73,34 @@ public static class Db
         }
     }
 
+    /// <summary>Runs work inside BEGIN ... COMMIT, so every read in it sees one snapshot.</summary>
+    internal static T ReadTransaction<T>(SqliteConnection connection, Func<T> work)
+    {
+        Execute(connection, $"BEGIN;");
+        try
+        {
+            var result = work();
+            Execute(connection, $"COMMIT;");
+            return result;
+        }
+        catch
+        {
+            if (SQLitePCL.raw.sqlite3_get_autocommit(connection.Handle) == 0)
+            {
+                Execute(connection, $"ROLLBACK;");
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>Runs one of the fixed maintenance statements from <see cref="DbPragmas"/>.</summary>
+    internal static void RunMaintenance(SqliteConnection connection, MaintenancePragma pragma)
+    {
+        using var command = Create(connection, new Sql(DbPragmas.Statement(pragma), []));
+        command.ExecuteNonQuery();
+    }
+
     /// <summary>Applies the <see cref="DbPragmas"/> set for a role, the only source of pragma text.</summary>
     internal static void ApplyPragmas(SqliteConnection connection, ConnectionRole role)
     {

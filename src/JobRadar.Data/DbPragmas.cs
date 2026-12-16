@@ -21,6 +21,14 @@ public static class DbPragmas
     public const int WriterCacheSizeKib = -16384;
     public const int ReaderCacheSizeKib = -4096;
 
+    /// <summary>
+    /// The writer's maintenance statements, run whole: optimize at open (0x10002 also analyzes
+    /// tables that were never analyzed), hourly and on close, and the WAL checkpoint on close.
+    /// </summary>
+    public const string OptimizeAtOpen = "PRAGMA optimize=0x10002;";
+    public const string Optimize = "PRAGMA optimize;";
+    public const string CheckpointTruncate = "PRAGMA wal_checkpoint(TRUNCATE);";
+
     /// <summary>The writer's set on every open.</summary>
     private static readonly IReadOnlyList<(string Name, string Value)> _writer =
     [
@@ -63,6 +71,14 @@ public static class DbPragmas
         _ => throw new ArgumentOutOfRangeException(nameof(role), role, null),
     };
 
+    internal static string Statement(MaintenancePragma pragma) => pragma switch
+    {
+        MaintenancePragma.OptimizeAtOpen => OptimizeAtOpen,
+        MaintenancePragma.Optimize => Optimize,
+        MaintenancePragma.CheckpointTruncate => CheckpointTruncate,
+        _ => throw new ArgumentOutOfRangeException(nameof(pragma), pragma, null),
+    };
+
     private static string Text(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
 }
 
@@ -71,4 +87,12 @@ internal enum ConnectionRole
 {
     Writer,
     Reader,
+}
+
+/// <summary>The fixed maintenance statements the writer runs; see <see cref="DbPragmas"/>.</summary>
+internal enum MaintenancePragma
+{
+    OptimizeAtOpen,
+    Optimize,
+    CheckpointTruncate,
 }
