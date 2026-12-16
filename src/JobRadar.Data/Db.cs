@@ -54,11 +54,26 @@ public static class Db
     public static void ImmediateTransaction(SqliteConnection connection, Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
+        ImmediateTransaction(connection, () =>
+        {
+            action();
+            return true;
+        });
+    }
+
+    /// <summary>
+    /// Runs the work inside BEGIN IMMEDIATE ... COMMIT and returns its result. If it throws,
+    /// rolls back and rethrows.
+    /// </summary>
+    public static T ImmediateTransaction<T>(SqliteConnection connection, Func<T> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
         Execute(connection, $"BEGIN IMMEDIATE;");
         try
         {
-            action();
+            var result = work();
             Execute(connection, $"COMMIT;");
+            return result;
         }
         catch
         {
@@ -71,6 +86,34 @@ public static class Db
 
             throw;
         }
+    }
+
+    /// <summary>Runs work inside BEGIN ... COMMIT, so every read in it sees one snapshot.</summary>
+    internal static T ReadTransaction<T>(SqliteConnection connection, Func<T> work)
+    {
+        Execute(connection, $"BEGIN;");
+        try
+        {
+            var result = work();
+            Execute(connection, $"COMMIT;");
+            return result;
+        }
+        catch
+        {
+            if (SQLitePCL.raw.sqlite3_get_autocommit(connection.Handle) == 0)
+            {
+                Execute(connection, $"ROLLBACK;");
+            }
+
+            throw;
+        }
+    }
+
+    /// <summary>Runs one of the fixed maintenance statements from <see cref="DbPragmas"/>.</summary>
+    internal static void RunMaintenance(SqliteConnection connection, MaintenancePragma pragma)
+    {
+        using var command = Create(connection, new Sql(DbPragmas.Statement(pragma), []));
+        command.ExecuteNonQuery();
     }
 
     /// <summary>Applies the <see cref="DbPragmas"/> set for a role, the only source of pragma text.</summary>
