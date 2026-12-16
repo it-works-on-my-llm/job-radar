@@ -21,6 +21,23 @@ public static class DbConnections
     public static SqliteConnection OpenReader(string path) =>
         Open(path, SqliteOpenMode.ReadOnly, pooling: true, ConnectionRole.Reader);
 
+    /// <summary>
+    /// Opens a backup copy read-only, unpooled and without pragmas, so it can be checked and
+    /// then deleted or kept as it is.
+    /// </summary>
+    internal static SqliteConnection OpenCopyReadOnly(string path)
+    {
+        _ = _initialized.Value;
+        var connection = new SqliteConnection(new SqliteConnectionStringBuilder
+        {
+            DataSource = path,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+        }.ToString());
+        connection.Open();
+        return connection;
+    }
+
     private static SqliteConnection Open(
         string path, SqliteOpenMode mode, bool pooling, ConnectionRole role)
     {
