@@ -59,7 +59,8 @@ public sealed class SourceStore(WriterService writer, DatabaseReader reader, Tim
 
     /// <summary>
     /// Saves a run and returns its id. In the same transaction, a complete run that wasn't a 304
-    /// replaces the board's validators; any other run keeps the existing ones.
+    /// stores the given validators if it was one page and clears them if it was more: a 304 for
+    /// the first page can't prove later pages are unchanged. A 304 or incomplete run keeps them.
     /// </summary>
     public Task<long> SaveRunAsync(FetchRunRecord run, string? etag, string? lastModified, CancellationToken cancellationToken = default)
     {
@@ -73,7 +74,8 @@ public sealed class SourceStore(WriterService writer, DatabaseReader reader, Tim
                 """) ?? throw new InvalidOperationException("The run insert returned no id.");
             if (run.Complete && run.StatusCode != NotModified)
             {
-                Db.Execute(c, $"UPDATE source SET etag = {etag}, last_modified = {lastModified} WHERE id = {run.SourceId};");
+                var single = run.Pages == 1;
+                Db.Execute(c, $"UPDATE source SET etag = {(single ? etag : null)}, last_modified = {(single ? lastModified : null)} WHERE id = {run.SourceId};");
             }
 
             return id;

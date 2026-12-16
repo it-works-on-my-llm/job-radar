@@ -63,20 +63,24 @@ public sealed class SourceStoreTests : IAsyncDisposable
     }
 
     [Fact]
-    public async Task ValidatorsChangeOnlyAfterACompleteRunThatWasNot304()
+    public async Task ValidatorsAreKeptOnlyForCompleteSinglePageRuns()
     {
         var id = await Add("a");
 
-        var complete = Run(id, complete: true);
+        var complete = Run(id, complete: true, pages: 1);
         await _store.SaveRunAsync(complete, "\"v1\"", "Tue, 15 Dec 2026 12:00:00 GMT", Ct);
         Assert.Equal(("\"v1\"", "Tue, 15 Dec 2026 12:00:00 GMT"), Validators(id));
         Assert.Equal(complete, _store.LastCompleteRun(id));
 
-        await _store.SaveRunAsync(Run(id, complete: false, failure: 5, statusCode: 500), "\"v2\"", null, Ct);
+        await _store.SaveRunAsync(Run(id, complete: false, failure: 5, statusCode: 500, pages: 1), "\"v2\"", null, Ct);
         Assert.Equal(("\"v1\"", "Tue, 15 Dec 2026 12:00:00 GMT"), Validators(id));
 
-        await _store.SaveRunAsync(Run(id, complete: true, statusCode: 304), "\"v3\"", null, Ct);
+        await _store.SaveRunAsync(Run(id, complete: true, statusCode: 304, pages: 1), "\"v3\"", null, Ct);
         Assert.Equal(("\"v1\"", "Tue, 15 Dec 2026 12:00:00 GMT"), Validators(id));
+
+        // A first-page 304 can't vouch for later pages, so a multi-page run clears them.
+        await _store.SaveRunAsync(Run(id, complete: true, pages: 3), "\"v4\"", "Wed, 16 Dec 2026 12:00:00 GMT", Ct);
+        Assert.Equal((null, null), Validators(id));
     }
 
     [Fact]
@@ -101,8 +105,8 @@ public sealed class SourceStoreTests : IAsyncDisposable
 
     private (string?, string?) Validators(long id) => _store.GetSource(id) is { } s ? (s.ETag, s.LastModified) : default;
 
-    private static FetchRunRecord Run(long sourceId, bool complete, int? failure = null, int? statusCode = 200, int minutes = 0) =>
-        new(sourceId, _t0.AddMinutes(minutes), _t0.AddMinutes(minutes).AddSeconds(30), 2, 40, 1, complete, complete ? 1 : 9, failure, statusCode);
+    private static FetchRunRecord Run(long sourceId, bool complete, int? failure = null, int? statusCode = 200, int minutes = 0, int pages = 2) =>
+        new(sourceId, _t0.AddMinutes(minutes), _t0.AddMinutes(minutes).AddSeconds(30), pages, 40, 1, complete, complete ? 1 : 9, failure, statusCode);
 
     private sealed class FixedTime(DateTimeOffset now) : TimeProvider
     {
