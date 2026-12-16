@@ -60,6 +60,23 @@ public static partial class RequestBuilder
             return Fail($"Host {uri.IdnHost} isn't in hosts.");
         }
 
+        return new(CreateMessage(request, uri), null);
+    }
+
+    /// <summary>
+    /// A request to a next-page URL taken from a response, with the same allowed-URL check, the
+    /// definition's allowlisted headers and the same User-Agent.
+    /// </summary>
+    public static BuildResult BuildFromUrl(CompiledDefinition definition, RequestSpec request, Uri url)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(url);
+        return IsAllowed(definition, url) ? new(CreateMessage(request, url), null) : Fail($"Next URL host {url.IdnHost} isn't an allowed https host.");
+    }
+
+    private static HttpRequestMessage CreateMessage(RequestSpec request, Uri uri)
+    {
         var message = new HttpRequestMessage(request.Method == RequestMethod.Post ? HttpMethod.Post : HttpMethod.Get, uri);
         foreach (var (name, value) in request.Headers ?? new Dictionary<string, string>())
         {
@@ -78,7 +95,7 @@ public static partial class RequestBuilder
             message.Content = new StringContent(body.GetRawText(), Encoding.UTF8, "application/json");
         }
 
-        return new(message, null);
+        return message;
     }
 
     /// <summary>An absolute https URL with no user info whose host is on the definition's list (exact).</summary>
