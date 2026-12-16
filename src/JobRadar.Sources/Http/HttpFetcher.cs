@@ -3,10 +3,11 @@ using System.Net.Http.Headers;
 
 namespace JobRadar.Sources.Http;
 
+/// <remarks>These numbers are stored in fetch_run and must never change; new values get new numbers.</remarks>
 public enum FetchOutcome
 {
-    Ok, NotModified, NotFound, Blocked, ClientError, ServerError,
-    Redirect, OffHostRedirect, TooManyRedirects, TooLarge, Timeout, NetworkError, BuildError,
+    Ok = 0, NotModified = 1, NotFound = 2, Blocked = 3, ClientError = 4, ServerError = 5,
+    Redirect = 6, OffHostRedirect = 7, TooManyRedirects = 8, TooLarge = 9, Timeout = 10, NetworkError = 11, BuildError = 12,
 }
 
 /// <summary>Validators from the last successful fetch, sent as If-None-Match and If-Modified-Since.</summary>

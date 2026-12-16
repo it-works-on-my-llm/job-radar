@@ -7,10 +7,11 @@ using JobRadar.Sources.Transforms;
 namespace JobRadar.Sources;
 
 /// <summary>Why a list run stopped. Only SinglePage, EmptyPage, NoNext and NotModified are natural ends.</summary>
+/// <remarks>These numbers are stored in fetch_run and must never change; new values get new numbers.</remarks>
 public enum StopReason
 {
-    SinglePage, EmptyPage, NoNext, NotModified,
-    MaxPages, MaxRecords, RepeatedPage, OffHostNext, ParseError, FailedPage, UnsupportedPagination,
+    SinglePage = 0, EmptyPage = 1, NoNext = 2, NotModified = 3,
+    MaxPages = 4, MaxRecords = 5, RepeatedPage = 6, OffHostNext = 7, ParseError = 8, FailedPage = 9, UnsupportedPagination = 10,
 }
 
 /// <summary>
