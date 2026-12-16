@@ -53,13 +53,13 @@ public static class RecordMapper
     private static MappedField MapField(CompiledField field, JsonElement record, TransformContext context)
     {
         var notes = new List<string>();
-        var (initial, note) = Value.FromNodes(field.Path.Evaluate(record));
+        var (initial, note) = Value.FromNodes(field.Evaluate(record));
         AddNote(notes, note);
         var output = field.Transforms.Run(initial, context);
         notes.AddRange(output.Notes);
         var (value, typeNote) = ToTargetType(field.Target, output.Value);
         AddNote(notes, typeNote);
-        return new(value, field.Path.Text, notes);
+        return new(value, field.PathText, notes);
     }
 
     private static (Value, string?) ToTargetType(FieldTarget target, Value value)

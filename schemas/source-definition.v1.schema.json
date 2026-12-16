@@ -68,9 +68,11 @@
                  "employmentType", "postedAt", "updatedAt", "descriptionHtml", "salaryMin", "salaryMax", "salaryCurrency", "salaryPeriod", "salaryText"]
       },
       "additionalProperties": {
-        "type": "object", "additionalProperties": false, "required": ["path"],
+        "type": "object", "additionalProperties": false,
+        "oneOf": [{ "required": ["path"] }, { "required": ["paths"] }],
         "properties": {
           "path": { "type": "string", "minLength": 1 },
+          "paths": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
           "transforms": { "type": "array", "items": { "$ref": "#/$defs/transform" } }
         }
       }
@@ -106,7 +108,7 @@
     "transform": {
       "type": "object", "additionalProperties": false, "required": ["op"],
       "properties": {
-        "op": { "enum": ["toString", "trim", "lower", "first", "join", "map", "prefix", "absoluteUrl", "parseIsoDate", "parseUnixSeconds", "parseUnixMillis", "match"] },
+        "op": { "enum": ["toString", "trim", "lower", "first", "join", "map", "prefix", "absoluteUrl", "parseIsoDate", "parseUnixSeconds", "parseUnixMillis", "match", "htmlDecode"] },
         "arg": { "type": "string", "maxLength": 200 },
         "map": { "type": "object", "additionalProperties": { "type": "string" } }
       }

@@ -123,7 +123,19 @@ public static partial class DefinitionValidator
         {
             var at = $"/fields/{target}";
             Check(_targets.Contains(target), at, "Not a known field.");
-            Path(mapping.Path, $"{at}/path", required: true);
+            if ((mapping.Path is null) == (mapping.Paths is null))
+            {
+                Error(at, "Set exactly one of path and paths.");
+            }
+
+            Path(mapping.Path, $"{at}/path", required: false);
+            var paths = mapping.Paths ?? [];
+            Check(mapping.Paths is not { Count: 0 }, $"{at}/paths", "Required.");
+            for (var i = 0; i < paths.Count; i++)
+            {
+                Path(paths[i], $"{at}/paths/{i}", required: true);
+            }
+
             var transforms = mapping.Transforms ?? [];
             for (var i = 0; i < transforms.Count; i++)
             {

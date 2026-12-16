@@ -121,6 +121,23 @@ public sealed class RecordMapperTests
         Assert.Equal(["salaryMax needs a number."], fields[FieldTarget.SalaryMax].Notes);
     }
 
+    [Fact]
+    public void PathsAreReadInOrderAndJoined()
+    {
+        const string SplitJob = """
+            { "id": "a1", "title": "T", "url": "/a1", "intro": "&lt;p&gt;Intro&lt;/p&gt;",
+              "lists": [{ "content": "&lt;ul&gt;A&lt;/ul&gt;" }, { "content": "&lt;ul&gt;B&lt;/ul&gt;" }], "outro": "&lt;p&gt;End&lt;/p&gt;" }
+            """;
+
+        var result = Map($$"""{ "jobs": [{{SplitJob}}] }""", d => d["fields"]!["descriptionHtml"] = JsonNode.Parse("""
+            { "paths": ["$.intro", "$.missing", "$.lists[*].content", "$.outro"], "transforms": [{ "op": "join", "arg": "\n" }, { "op": "htmlDecode" }] }
+            """));
+
+        var field = Assert.Single(result.Records).Fields[FieldTarget.DescriptionHtml];
+        Assert.Equal("text:<p>Intro</p>\n<ul>A</ul>\n<ul>B</ul>\n<p>End</p>", Show(field.Value));
+        Assert.Equal("$.intro, $.missing, $.lists[*].content, $.outro", field.Path);
+    }
+
     [Theory]
     [InlineData("""{ "jobs": { "id": "one", "title": "T", "url": "/one" } }""", "one")]
     [InlineData("""{ "jobs": [{ "id": "a", "title": "T", "url": "/a" }, { "id": "b", "title": "T", "url": "/b" }] }""", "a,b")]

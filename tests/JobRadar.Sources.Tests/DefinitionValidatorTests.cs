@@ -81,6 +81,10 @@ public sealed class DefinitionValidatorTests
     [InlineData("localhost subdomain", "/hosts/2", "Must be a public hostname.")]
     [InlineData("bad records path", "/list/records", "Recursive descent (..) isn't supported. Position 1.")]
     [InlineData("bad field path", "/fields/title/path", "Filters aren't supported. Position 2.")]
+    [InlineData("path and paths", "/fields/title", "Set exactly one of path and paths.")]
+    [InlineData("neither path nor paths", "/fields/title", "Set exactly one of path and paths.")]
+    [InlineData("empty paths", "/fields/title/paths", "Required.")]
+    [InlineData("bad paths entry", "/fields/title/paths/1", "Recursive descent (..) isn't supported. Position 1.")]
     [InlineData("bad next path", "/list/pagination/nextPath", "A path must start with $. Position 0.")]
     [InlineData("backreference in match", "/fields/salaryText/transforms/0/arg", @"RegexOptions.NonBacktracking is not supported in conjunction with expressions containing: 'backreference (\ number)'.")]
     [InlineData("control characters in header", "/list/request/headers/Accept", "Header values can't contain control characters.")]
@@ -131,6 +135,10 @@ public sealed class DefinitionValidatorTests
         ["localhost subdomain"] = d => d["hosts"]!.AsArray().Add("api.localhost"),
         ["bad records path"] = d => d["list"]!["records"] = "$..jobs",
         ["bad field path"] = d => d["fields"]!["title"]!["path"] = "$[?@.title]",
+        ["path and paths"] = d => d["fields"]!["title"]!["paths"] = new JsonArray("$.title"),
+        ["neither path nor paths"] = d => d["fields"]!["title"]!.AsObject().Remove("path"),
+        ["empty paths"] = d => Paths(d, []),
+        ["bad paths entry"] = d => Paths(d, "$.title", "$..name"),
         ["bad next path"] = d => d["list"]!["pagination"]!["nextPath"] = "next",
         ["backreference in match"] = d => d["fields"]!["salaryText"]!["transforms"]![0]!["arg"] = @"(\d)\1",
         ["control characters in header"] = d => d["list"]!["request"]!["headers"]!["Accept"] = "application/json\r\nX-A: b",
@@ -138,6 +146,13 @@ public sealed class DefinitionValidatorTests
         ["unknown property"] = d => d["list"]!["request"]!["cookies"] = "a=b",
         ["unknown transform"] = d => d["fields"]!["title"]!["transforms"]![0]!["op"] = "eval",
     };
+
+    private static void Paths(JsonNode d, params string[] paths)
+    {
+        var title = d["fields"]!["title"]!.AsObject();
+        title.Remove("path");
+        title["paths"] = new JsonArray([.. paths.Select(p => JsonValue.Create(p))]);
+    }
 
     private static DefinitionLoadResult Load(Action<JsonNode> breaker)
     {

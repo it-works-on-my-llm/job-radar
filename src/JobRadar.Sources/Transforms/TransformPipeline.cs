@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Net;
 using System.Text.RegularExpressions;
 
 namespace JobRadar.Sources.Transforms;
@@ -88,6 +89,7 @@ public sealed class TransformPipeline
         TransformName.ParseUnixSeconds => (v, _) => Unix(v, 1000m),
         TransformName.ParseUnixMillis => (v, _) => Unix(v, 1m),
         TransformName.Match => MatchStep(CompileMatch(transform.Arg ?? "")),
+        TransformName.HtmlDecode => TextStep("htmlDecode", s => Text(WebUtility.HtmlDecode(s))),
         _ => throw new ArgumentException($"Unknown transform {transform.Op}.", nameof(transform)),
     };
 

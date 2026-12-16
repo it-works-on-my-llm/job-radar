@@ -53,6 +53,22 @@ public sealed class TransformTests
         Assert.Equal("text:REQ-7", Run(new TextValue("7"), T(TransformName.Prefix, "REQ-")));
     }
 
+    [Theory]
+    [InlineData("&lt;p&gt;Fish &amp;amp; chips&lt;/p&gt;", "text:<p>Fish &amp; chips</p>")]
+    [InlineData("&amp;lt;", "text:&lt;")]
+    [InlineData("Fish & chips < 5", "text:Fish & chips < 5")]
+    public void HtmlDecodeDecodesOnce(string input, string expected) =>
+        Assert.Equal(expected, Run(new TextValue(input), T(TransformName.HtmlDecode)));
+
+    [Fact]
+    public void HtmlDecodeOfNonTextIsNullWithANote()
+    {
+        var output = TransformPipeline.Compile([T(TransformName.HtmlDecode)]).Run(new NumberValue(1), _context);
+
+        Assert.Equal("null", Show(output.Value));
+        Assert.Equal(["htmlDecode expects text."], output.Notes);
+    }
+
     [Fact]
     public void NullPassesThroughAndProblemsBecomeNotes()
     {
