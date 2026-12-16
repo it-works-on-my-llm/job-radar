@@ -82,6 +82,7 @@ public sealed class DefinitionValidatorTests
     [InlineData("bad records path", "/list/records", "Recursive descent (..) isn't supported. Position 1.")]
     [InlineData("bad field path", "/fields/title/path", "Filters aren't supported. Position 2.")]
     [InlineData("bad next path", "/list/pagination/nextPath", "A path must start with $. Position 0.")]
+    [InlineData("backreference in match", "/fields/salaryText/transforms/0/arg", @"RegexOptions.NonBacktracking is not supported in conjunction with expressions containing: 'backreference (\ number)'.")]
     [InlineData("formatVersion 2", "/formatVersion", "Only format version 1 is supported.")]
     public void EachRuleRejectsItsBadCase(string rule, string location, string message)
     {
@@ -130,6 +131,7 @@ public sealed class DefinitionValidatorTests
         ["bad records path"] = d => d["list"]!["records"] = "$..jobs",
         ["bad field path"] = d => d["fields"]!["title"]!["path"] = "$[?@.title]",
         ["bad next path"] = d => d["list"]!["pagination"]!["nextPath"] = "next",
+        ["backreference in match"] = d => d["fields"]!["salaryText"]!["transforms"]![0]!["arg"] = @"(\d)\1",
         ["formatVersion 2"] = d => d["formatVersion"] = 2,
         ["unknown property"] = d => d["list"]!["request"]!["cookies"] = "a=b",
         ["unknown transform"] = d => d["fields"]!["title"]!["transforms"]![0]!["op"] = "eval",
