@@ -1,0 +1,63 @@
+[
+  {
+    "additional": "",
+    "additionalPlain": "",
+    "categories": { "commitment": "Full-time", "department": "Engineering", "location": "Springfield", "team": "Platform", "allLocations": ["Springfield", "Remote"] },
+    "createdAt": 1763985600000,
+    "descriptionPlain": "Lorem ipsum.",
+    "description": "<div>Lorem ipsum.</div>",
+    "descriptionBody": "<div>Lorem ipsum.</div>",
+    "descriptionBodyPlain": "Lorem ipsum.",
+    "id": "5d6e7f80-1a2b-4c3d-9e8f-0a1b2c3d4e5f",
+    "lists": [
+      { "text": "Requirements", "content": "<li>Dolor</li><li>Sit</li>" },
+      { "text": "Benefits", "content": "<li>Amet</li>" }
+    ],
+    "opening": "",
+    "openingPlain": "",
+    "text": " Lorem Platform Engineer ",
+    "country": "US",
+    "workplaceType": "hybrid",
+    "salaryRange": { "currency": "USD", "interval": "per-year-salary", "min": 90000, "max": 110000 },
+    "hostedUrl": "https://jobs.example.com/example-co/5d6e7f80-1a2b-4c3d-9e8f-0a1b2c3d4e5f",
+    "applyUrl": "https://jobs.example.com/example-co/5d6e7f80-1a2b-4c3d-9e8f-0a1b2c3d4e5f/apply"
+  },
+  {
+    "additional": "<div>Closing lorem.</div>",
+    "additionalPlain": "Closing lorem.",
+    "categories": { "location": "Remote", "team": "Support", "allLocations": ["Remote"] },
+    "createdAt": 1761314400500,
+    "descriptionPlain": "Consectetur.",
+    "description": "<p>Consectetur.</p>",
+    "descriptionBody": "<p>Consectetur.</p>",
+    "descriptionBodyPlain": "Consectetur.",
+    "id": "6e7f8091-2b3c-4d5e-8f90-1b2c3d4e5f60",
+    "lists": [],
+    "opening": "",
+    "openingPlain": "",
+    "text": "Ipsum Support Specialist",
+    "country": "GB",
+    "workplaceType": "remote",
+    "hostedUrl": "https://jobs.example.com/example-co/6e7f8091-2b3c-4d5e-8f90-1b2c3d4e5f60",
+    "applyUrl": "https://jobs.example.com/example-co/6e7f8091-2b3c-4d5e-8f90-1b2c3d4e5f60/apply"
+  },
+  {
+    "additional": "",
+    "additionalPlain": "",
+    "categories": { "commitment": "Part-time", "department": "Sales", "location": "Shelbyville", "team": "Accounts", "allLocations": ["Shelbyville"] },
+    "createdAt": 1764800100000,
+    "descriptionPlain": "",
+    "description": "",
+    "descriptionBody": "",
+    "descriptionBodyPlain": "",
+    "id": "7f8091a2-3c4d-4e5f-9a01-2c3d4e5f6071",
+    "lists": [{ "text": "Duties", "content": "<li>Tempor</li>" }],
+    "opening": "",
+    "openingPlain": "",
+    "text": "Dolor Account Lead",
+    "country": "CA",
+    "workplaceType": "onsite",
+    "hostedUrl": "https://jobs.example.com/example-co/7f8091a2-3c4d-4e5f-9a01-2c3d4e5f6071",
+    "applyUrl": "https://jobs.example.com/example-co/7f8091a2-3c4d-4e5f-9a01-2c3d4e5f6071/apply"
+  }
+]
