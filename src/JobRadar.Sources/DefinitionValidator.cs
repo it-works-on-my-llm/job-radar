@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace JobRadar.Sources;
@@ -5,11 +6,13 @@ namespace JobRadar.Sources;
 /// <summary>The engine's own limits; a definition may ask for less, never more.</summary>
 public static class EngineLimits
 {
+    public const string EngineVersion = "0.1.0";
     public const int MaxPages = 50;
     public const int MaxRecords = 10_000;
     public const long MaxBytes = 20 * 1024 * 1024;
     public const int TimeoutSeconds = 60;
     public const double MaxRps = 5;
+    public const int MaxMatchPatternLength = 200;
 }
 
 /// <summary>Checks a definition's structure and reports every error, not just the first.</summary>
@@ -17,6 +20,8 @@ public static partial class DefinitionValidator
 {
     private static readonly HashSet<string> _placeholders = ["board", "id", "page", "offset", "cursor", "limit"];
     private static readonly HashSet<string> _headers = new(["Accept", "Accept-Language", "Content-Type"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> _targets = [.. Enum.GetNames<FieldTarget>().Select(JsonNamingCamel)];
+    private static readonly string[] _requiredTargets = ["sourceJobId", "title", "listingUrl"];
 
     public static IReadOnlyList<DefinitionError> Validate(SourceDefinition d)
     {
@@ -41,6 +46,10 @@ public static partial class DefinitionValidator
         Require(d.Credit, "/credit");
         Check(d.DefinitionVersion is not null && CalVer().IsMatch(d.DefinitionVersion), "/definitionVersion", "Must be CalVer YYYY.MM.N.");
         Check(d.MinEngineVersion is not null && SemVer().IsMatch(d.MinEngineVersion), "/minEngineVersion", "Must be SemVer.");
+        if (d.MinEngineVersion is not null && SemVer().IsMatch(d.MinEngineVersion) && Version.Parse(d.MinEngineVersion) > Version.Parse(EngineLimits.EngineVersion))
+        {
+            Error("/minEngineVersion", $"Needs engine {d.MinEngineVersion}; this is {EngineLimits.EngineVersion}.");
+        }
 
         var hosts = d.Hosts ?? [];
         Check(hosts.Count > 0, "/hosts", "List at least one host.");
@@ -92,6 +101,35 @@ public static partial class DefinitionValidator
             Request(detail.Request, "/detail/request");
             Check(detail.Request?.UrlTemplate?.Contains("{id}", StringComparison.Ordinal) == true, "/detail/request/urlTemplate", "Must contain {id}.");
             Require(detail.When, "/detail/when");
+        }
+
+        var fields = d.Fields ?? new Dictionary<string, FieldMapping>();
+        foreach (var target in _requiredTargets.Where(t => !fields.ContainsKey(t)))
+        {
+            Error($"/fields/{target}", "Required.");
+        }
+
+        foreach (var (target, mapping) in fields)
+        {
+            var at = $"/fields/{target}";
+            Check(_targets.Contains(target), at, "Not a known field.");
+            Require(mapping.Path, $"{at}/path");
+            var transforms = mapping.Transforms ?? [];
+            for (var i = 0; i < transforms.Count; i++)
+            {
+                var t = transforms[i];
+                Require(t.Op, $"{at}/transforms/{i}/op");
+                Check(t.Op is not (TransformName.Join or TransformName.Prefix or TransformName.Match) || t.Arg is { Length: > 0 }, $"{at}/transforms/{i}/arg", "Required.");
+                Check(t.Op != TransformName.Match || t.Arg is not { Length: > EngineLimits.MaxMatchPatternLength }, $"{at}/transforms/{i}/arg", $"At most {EngineLimits.MaxMatchPatternLength} characters.");
+                Check(t.Op != TransformName.Map || t.Map is { Count: > 0 }, $"{at}/transforms/{i}/map", "Required.");
+            }
+        }
+
+        Require(d.Health?.ExpectNonEmpty, "/health/expectNonEmpty");
+        var healthFields = d.Health?.RequiredFields ?? [];
+        for (var i = 0; i < healthFields.Count; i++)
+        {
+            Check(fields.ContainsKey(healthFields[i]), $"/health/requiredFields/{i}", "Not a mapped field.");
         }
 
         return errors;
@@ -168,6 +206,8 @@ public static partial class DefinitionValidator
     private static bool IsCredentialHeader(string name) =>
         name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) || name.Equals("Authorization", StringComparison.OrdinalIgnoreCase) ||
         name.EndsWith("-api-key", StringComparison.OrdinalIgnoreCase);
+
+    private static string JsonNamingCamel(string name) => char.ToLower(name[0], CultureInfo.InvariantCulture) + name[1..];
 
     [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*$")]
     private static partial Regex Slug();

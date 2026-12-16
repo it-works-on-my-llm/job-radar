@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/it-works-on-my-llm/job-radar/schemas/source-definition.v1.schema.json",
+  "title": "Job Radar source definition, format v1",
+  "description": "Describes one board type as data. The app validates definitions with its own structural validator; this schema mirrors it for editors.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["formatVersion", "id", "name", "definitionVersion", "minEngineVersion", "credit", "hosts", "politeness", "limits", "board", "discovery", "list", "fields", "health"],
+  "properties": {
+    "formatVersion": { "const": 1 },
+    "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+    "name": { "type": "string", "minLength": 1 },
+    "definitionVersion": { "type": "string", "pattern": "^\\d{4}\\.(0[1-9]|1[0-2])\\.\\d+$" },
+    "minEngineVersion": { "type": "string", "pattern": "^\\d+\\.\\d+\\.\\d+$" },
+    "credit": { "type": "string", "minLength": 1 },
+    "hosts": { "type": "array", "minItems": 1, "items": { "type": "string", "pattern": "^[a-z0-9.-]+$" } },
+    "politeness": {
+      "type": "object", "additionalProperties": false, "required": ["initialRps", "maxRps"],
+      "properties": {
+        "initialRps": { "type": "number", "exclusiveMinimum": 0, "maximum": 5 },
+        "maxRps": { "type": "number", "exclusiveMinimum": 0, "maximum": 5 }
+      }
+    },
+    "limits": {
+      "type": "object", "additionalProperties": false, "required": ["maxPages", "maxRecords", "maxBytes", "timeoutSeconds"],
+      "properties": {
+        "maxPages": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "maxRecords": { "type": "integer", "minimum": 1, "maximum": 10000 },
+        "maxBytes": { "type": "integer", "minimum": 1, "maximum": 20971520 },
+        "timeoutSeconds": { "type": "integer", "minimum": 1, "maximum": 60 }
+      }
+    },
+    "board": {
+      "type": "object", "additionalProperties": false, "required": ["keyFormat"],
+      "properties": { "keyFormat": { "enum": ["slug", "numeric"] } }
+    },
+    "discovery": {
+      "type": "object", "additionalProperties": false, "required": ["urlPatterns"],
+      "properties": { "urlPatterns": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/urlTemplate" } } }
+    },
+    "list": {
+      "type": "object", "additionalProperties": false, "required": ["request", "format", "records", "pagination"],
+      "properties": {
+        "request": { "$ref": "#/$defs/request" },
+        "format": { "enum": ["json", "xml", "html"] },
+        "records": { "type": "string", "minLength": 1 },
+        "pagination": {
+          "type": "object", "additionalProperties": false, "required": ["style"],
+          "properties": {
+            "style": { "enum": ["none", "offset", "page", "cursor", "nextUrl", "linkHeader", "nextLink"] },
+            "param": { "type": "string", "minLength": 1 },
+            "pageSize": { "type": "integer", "minimum": 1 },
+            "nextPath": { "type": "string", "minLength": 1 },
+            "stopWhen": { "type": "array", "items": { "enum": ["emptyPage", "noNext", "totalReached", "maxPages"] } }
+          }
+        }
+      }
+    },
+    "detail": {
+      "type": "object", "additionalProperties": false, "required": ["request", "when"],
+      "properties": { "request": { "$ref": "#/$defs/request" }, "when": { "const": "newOrChanged" } }
+    },
+    "fields": {
+      "type": "object",
+      "required": ["sourceJobId", "title", "listingUrl"],
+      "propertyNames": {
+        "enum": ["sourceJobId", "title", "listingUrl", "applyUrl", "requisitionId", "company", "department", "location", "workplaceType",
+                 "employmentType", "postedAt", "updatedAt", "descriptionHtml", "salaryMin", "salaryMax", "salaryCurrency", "salaryPeriod", "salaryText"]
+      },
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false, "required": ["path"],
+        "properties": {
+          "path": { "type": "string", "minLength": 1 },
+          "transforms": { "type": "array", "items": { "$ref": "#/$defs/transform" } }
+        }
+      }
+    },
+    "health": {
+      "type": "object", "additionalProperties": false, "required": ["expectNonEmpty"],
+      "properties": {
+        "requiredFields": { "type": "array", "items": { "type": "string" } },
+        "expectNonEmpty": { "type": "boolean" }
+      }
+    }
+  },
+  "$defs": {
+    "urlTemplate": {
+      "description": "An https URL whose host is in hosts. Placeholders: {board}, {id}, {page}, {offset}, {cursor}, {limit}.",
+      "type": "string",
+      "pattern": "^https://[^{}/?#]+(/[^{}]*|\\{(board|id|page|offset|cursor|limit)\\})*$"
+    },
+    "request": {
+      "type": "object", "additionalProperties": false, "required": ["method", "urlTemplate"],
+      "properties": {
+        "method": { "enum": ["GET", "POST"] },
+        "urlTemplate": { "$ref": "#/$defs/urlTemplate" },
+        "query": { "type": "object", "additionalProperties": { "type": "string" } },
+        "headers": {
+          "type": "object",
+          "propertyNames": { "enum": ["Accept", "Accept-Language", "Content-Type"] },
+          "additionalProperties": { "type": "string" }
+        },
+        "body": { "description": "JSON body; POST only." }
+      }
+    },
+    "transform": {
+      "type": "object", "additionalProperties": false, "required": ["op"],
+      "properties": {
+        "op": { "enum": ["toString", "trim", "lower", "first", "join", "map", "prefix", "absoluteUrl", "parseIsoDate", "parseUnixSeconds", "parseUnixMillis", "match"] },
+        "arg": { "type": "string", "maxLength": 200 },
+        "map": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    }
+  }
+}

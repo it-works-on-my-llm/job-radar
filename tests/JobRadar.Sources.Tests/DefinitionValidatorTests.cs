@@ -69,6 +69,12 @@ public sealed class DefinitionValidatorTests
     [InlineData("offset without param", "/list/pagination/param", "Required for Offset.")]
     [InlineData("cursor without nextPath", "/list/pagination/nextPath", "Required for Cursor.")]
     [InlineData("detail without id", "/detail/request/urlTemplate", "Must contain {id}.")]
+    [InlineData("unknown field target", "/fields/salary", "Not a known field.")]
+    [InlineData("missing title", "/fields/title", "Required.")]
+    [InlineData("long match pattern", "/fields/salaryText/transforms/0/arg", "At most 200 characters.")]
+    [InlineData("map without table", "/fields/title/transforms/0/map", "Required.")]
+    [InlineData("unmapped health field", "/health/requiredFields/0", "Not a mapped field.")]
+    [InlineData("newer engine", "/minEngineVersion", "Needs engine 9.0.0; this is 0.1.0.")]
     [InlineData("formatVersion 2", "/formatVersion", "Only format version 1 is supported.")]
     public void EachRuleRejectsItsBadCase(string rule, string location, string message)
     {
@@ -104,6 +110,12 @@ public sealed class DefinitionValidatorTests
         ["offset without param"] = d => d["list"]!["pagination"]!.AsObject().Remove("param"),
         ["cursor without nextPath"] = d => d["list"]!["pagination"]!["style"] = "cursor",
         ["detail without id"] = d => d["detail"]!["request"]!["urlTemplate"] = "https://api.example.com/v1/jobs",
+        ["unknown field target"] = d => d["fields"]!["salary"] = new JsonObject { ["path"] = "$.pay" },
+        ["missing title"] = d => d["fields"]!.AsObject().Remove("title"),
+        ["long match pattern"] = d => d["fields"]!["salaryText"]!["transforms"]![0]!["arg"] = new string('a', 201),
+        ["map without table"] = d => d["fields"]!["title"]!["transforms"]![0]!["op"] = "map",
+        ["unmapped health field"] = d => d["health"]!["requiredFields"]![0] = "salaryMin",
+        ["newer engine"] = d => d["minEngineVersion"] = "9.0.0",
         ["formatVersion 2"] = d => d["formatVersion"] = 2,
         ["unknown property"] = d => d["list"]!["request"]!["cookies"] = "a=b",
         ["unknown transform"] = d => d["fields"]!["title"]!["transforms"]![0]!["op"] = "eval",
