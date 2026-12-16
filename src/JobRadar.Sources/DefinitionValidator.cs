@@ -94,13 +94,14 @@ public static partial class DefinitionValidator
         {
             Request(list.Request, "/list/request");
             Require(list.Format, "/list/format");
-            Require(list.Records, "/list/records");
+            Path(list.Records, "/list/records", required: true);
             Require(list.Pagination?.Style, "/list/pagination/style");
             if (list.Pagination is { Style: { } style } pg)
             {
                 Check(style is PaginationStyle.None or PaginationStyle.LinkHeader or PaginationStyle.NextUrl or PaginationStyle.NextLink || pg.Param is { Length: > 0 }, "/list/pagination/param", $"Required for {style}.");
                 Check(style != PaginationStyle.Offset || pg.PageSize is > 0, "/list/pagination/pageSize", "Required for offset.");
                 Check(style is not (PaginationStyle.Cursor or PaginationStyle.NextUrl or PaginationStyle.NextLink) || pg.NextPath is { Length: > 0 }, "/list/pagination/nextPath", $"Required for {style}.");
+                Path(pg.NextPath, "/list/pagination/nextPath", required: false);
             }
         }
 
@@ -121,7 +122,7 @@ public static partial class DefinitionValidator
         {
             var at = $"/fields/{target}";
             Check(_targets.Contains(target), at, "Not a known field.");
-            Require(mapping.Path, $"{at}/path");
+            Path(mapping.Path, $"{at}/path", required: true);
             var transforms = mapping.Transforms ?? [];
             for (var i = 0; i < transforms.Count; i++)
             {
@@ -178,6 +179,19 @@ public static partial class DefinitionValidator
             }
 
             Check(request.Body is null || request.Method == RequestMethod.Post, $"{at}/body", "Only POST requests have a body.");
+        }
+
+        void Path(string? path, string at, bool required)
+        {
+            if (required)
+            {
+                Require(path, at);
+            }
+
+            if (!string.IsNullOrEmpty(path) && !JsonPath.TryParse(path, out _, out var pathError) && pathError is { Message: var message, Position: var position })
+            {
+                Error(at, $"{message} Position {position}.");
+            }
         }
 
         void Template(string? template, string at)
