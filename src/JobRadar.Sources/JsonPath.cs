@@ -81,12 +81,12 @@ public sealed class JsonPath
                 _ when char.IsWhiteSpace(text[i]) => (null, new JsonPathError(i, "Whitespace isn't allowed.")),
                 _ => (null, new JsonPathError(i, "Expected '.' or '['.")),
             };
-            if (error is not null)
+            if (segment is null)
             {
-                return (null, error);
+                return (null, error ?? new JsonPathError(start, "Expected '.' or '['."));
             }
 
-            segments.Add(segment!);
+            segments.Add(segment);
             if (segments.Count > MaxSegments)
             {
                 return Fail(start, $"Paths have at most {MaxSegments} segments.");

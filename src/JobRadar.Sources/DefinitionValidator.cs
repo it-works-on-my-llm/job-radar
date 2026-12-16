@@ -188,9 +188,9 @@ public static partial class DefinitionValidator
                 Require(path, at);
             }
 
-            if (!string.IsNullOrEmpty(path) && !JsonPath.TryParse(path, out _, out var pathError))
+            if (!string.IsNullOrEmpty(path) && !JsonPath.TryParse(path, out _, out var pathError) && pathError is { Message: var message, Position: var position })
             {
-                Error(at, $"{pathError!.Message} Position {pathError.Position}.");
+                Error(at, $"{message} Position {position}.");
             }
         }
 
