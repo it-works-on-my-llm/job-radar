@@ -1,0 +1,67 @@
+namespace JobRadar.Data;
+
+/// <summary>
+/// The pragma settings from the data design. PRAGMA statements can't take bound parameters, so
+/// <see cref="Db"/> builds their text from this fixed whitelist of constants and nothing else.
+/// </summary>
+public static class DbPragmas
+{
+    public const int BusyTimeoutMs = 5000;
+    public const int PageSize = 4096;
+    public const string AutoVacuum = "INCREMENTAL";
+    public const string JournalMode = "WAL";
+    public const string Synchronous = "NORMAL";
+    public const string ForeignKeys = "ON";
+    public const string TempStore = "MEMORY";
+    public const string TrustedSchema = "OFF";
+    public const int JournalSizeLimitBytes = 32 * 1024 * 1024;
+
+    /// <summary>Negative cache sizes are in KiB: 16 MiB for the writer, 4 MiB per reader.</summary>
+    public const int WriterCacheSizeKib = -16384;
+    public const int ReaderCacheSizeKib = -4096;
+
+    /// <summary>The writer's set. page_size and auto_vacuum only take effect on a new database.</summary>
+    private static readonly IReadOnlyList<(string Name, string Value)> _writer =
+    [
+        ("busy_timeout", Text(BusyTimeoutMs)),
+        ("page_size", Text(PageSize)),
+        ("auto_vacuum", AutoVacuum),
+        ("journal_mode", JournalMode),
+        ("synchronous", Synchronous),
+        ("foreign_keys", ForeignKeys),
+        ("temp_store", TempStore),
+        ("trusted_schema", TrustedSchema),
+        ("journal_size_limit", Text(JournalSizeLimitBytes)),
+        ("cache_size", Text(WriterCacheSizeKib)),
+    ];
+
+    /// <summary>The readers' set: no page_size or auto_vacuum setup, and a smaller cache.</summary>
+    private static readonly IReadOnlyList<(string Name, string Value)> _reader =
+    [
+        ("busy_timeout", Text(BusyTimeoutMs)),
+        ("journal_mode", JournalMode),
+        ("synchronous", Synchronous),
+        ("foreign_keys", ForeignKeys),
+        ("temp_store", TempStore),
+        ("trusted_schema", TrustedSchema),
+        ("journal_size_limit", Text(JournalSizeLimitBytes)),
+        ("cache_size", Text(ReaderCacheSizeKib)),
+    ];
+
+    /// <summary>The pragma set for a connection role; the only way pragma text reaches <see cref="Db"/>.</summary>
+    internal static IReadOnlyList<(string Name, string Value)> For(ConnectionRole role) => role switch
+    {
+        ConnectionRole.Writer => _writer,
+        ConnectionRole.Reader => _reader,
+        _ => throw new ArgumentOutOfRangeException(nameof(role), role, null),
+    };
+
+    private static string Text(int value) => value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+}
+
+/// <summary>Which pragma set a connection gets: the single writer or a read-only reader.</summary>
+internal enum ConnectionRole
+{
+    Writer,
+    Reader,
+}
