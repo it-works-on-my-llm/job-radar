@@ -33,7 +33,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-26]
+        os: [ubuntu-22.04, windows-latest, macos-15] # arm64 macOS on macos-15 until macos-26 has capacity (#33)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -91,7 +91,7 @@ jobs:
             rid: win-x64
           - runner: windows-11-arm
             rid: win-arm64
-          - runner: macos-26
+          - runner: macos-15 # arm64 macOS on macos-15 until macos-26 has capacity (#33)
             rid: osx-arm64
           - runner: macos-26-intel
             rid: osx-x64
