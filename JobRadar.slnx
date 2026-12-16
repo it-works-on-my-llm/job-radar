@@ -3,9 +3,11 @@
     <Project Path="smoke/JobRadar.Smoke.Sqlite/JobRadar.Smoke.Sqlite.csproj" />
   </Folder>
   <Folder Name="/src/">
+    <Project Path="src/JobRadar.App/JobRadar.App.csproj" />
     <Project Path="src/JobRadar.Core/JobRadar.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/JobRadar.App.Tests/JobRadar.App.Tests.csproj" />
     <Project Path="tests/JobRadar.Core.Tests/JobRadar.Core.Tests.csproj" />
   </Folder>
 </Solution>
