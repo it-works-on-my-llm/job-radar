@@ -75,6 +75,10 @@ public sealed class DefinitionValidatorTests
     [InlineData("map without table", "/fields/title/transforms/0/map", "Required.")]
     [InlineData("unmapped health field", "/health/requiredFields/0", "Not a mapped field.")]
     [InlineData("newer engine", "/minEngineVersion", "Needs engine 9.0.0; this is 0.1.0.")]
+    [InlineData("user info", "/detail/request/urlTemplate", "Must not contain user info.")]
+    [InlineData("localhost", "/hosts/2", "Must be a public hostname.")]
+    [InlineData("single-label host", "/hosts/2", "Must be a public hostname.")]
+    [InlineData("localhost subdomain", "/hosts/2", "Must be a public hostname.")]
     [InlineData("formatVersion 2", "/formatVersion", "Only format version 1 is supported.")]
     public void EachRuleRejectsItsBadCase(string rule, string location, string message)
     {
@@ -116,6 +120,10 @@ public sealed class DefinitionValidatorTests
         ["map without table"] = d => d["fields"]!["title"]!["transforms"]![0]!["op"] = "map",
         ["unmapped health field"] = d => d["health"]!["requiredFields"]![0] = "salaryMin",
         ["newer engine"] = d => d["minEngineVersion"] = "9.0.0",
+        ["user info"] = d => d["detail"]!["request"]!["urlTemplate"] = "https://user:pass@api.example.com/v1/jobs/{id}",
+        ["localhost"] = d => d["hosts"]!.AsArray().Add("localhost"),
+        ["single-label host"] = d => d["hosts"]!.AsArray().Add("intranet"),
+        ["localhost subdomain"] = d => d["hosts"]!.AsArray().Add("api.localhost"),
         ["formatVersion 2"] = d => d["formatVersion"] = 2,
         ["unknown property"] = d => d["list"]!["request"]!["cookies"] = "a=b",
         ["unknown transform"] = d => d["fields"]!["title"]!["transforms"]![0]!["op"] = "eval",
