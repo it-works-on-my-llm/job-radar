@@ -38,7 +38,9 @@ public sealed class FetchSchedulerTests : IAsyncDisposable
             await Add(board, starred);
         }
 
-        await using var scheduler = await Started();
+        // One worker: with several, runs due at the same moment start in whatever order the
+        // thread pool picks, so only one worker makes start order equal dispatch order.
+        await using var scheduler = await Started(workers: 1);
         Assert.Equal("b", _starts[0].Board);
         await Step(scheduler, TimeSpan.FromSeconds(15), 64);
 
@@ -166,9 +168,9 @@ public sealed class FetchSchedulerTests : IAsyncDisposable
         Assert.Single(_starts);
     }
 
-    private async Task<FetchScheduler> Started()
+    private async Task<FetchScheduler> Started(int workers = 6)
     {
-        var scheduler = new FetchScheduler(_store, Record, _time, new Random(7));
+        var scheduler = new FetchScheduler(_store, Record, _time, new Random(7), workers);
         scheduler.Start();
         await ManualTime.Until(() => scheduler.IsIdle);
         return scheduler;
