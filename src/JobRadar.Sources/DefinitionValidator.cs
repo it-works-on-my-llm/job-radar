@@ -171,8 +171,9 @@ public static partial class DefinitionValidator
                 Placeholders(value, $"{at}/query/{name}");
             }
 
-            foreach (var name in (request.Headers ?? new Dictionary<string, string>()).Keys)
+            foreach (var (name, value) in request.Headers ?? new Dictionary<string, string>())
             {
+                Check(!value.Any(char.IsControl), $"{at}/headers/{name}", "Header values can't contain control characters.");
                 if (IsCredentialHeader(name))
                 {
                     Error($"{at}/headers/{name}", "Credential headers are never allowed.");
