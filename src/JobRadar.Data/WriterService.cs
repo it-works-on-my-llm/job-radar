@@ -39,6 +39,8 @@ public sealed class WriterService : IAsyncDisposable
         }
 
         _loop = Task.Run(DrainAsync);
+        // The hourly optimize is best-effort: its task isn't observed, so a failure, or an
+        // ObjectDisposedException if the timer fires after shutdown, is ignored until logging exists.
         _maintenanceTimer = timeProvider.CreateTimer(_ => _ = RunMaintenance(), null, _maintenanceInterval, _maintenanceInterval);
     }
 
@@ -51,12 +53,7 @@ public sealed class WriterService : IAsyncDisposable
     public Task<T> WriteAsync<T>(Func<SqliteConnection, T> work, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(work);
-        return Enqueue(new Job<T>(connection =>
-        {
-            var result = default(T)!;
-            Db.ImmediateTransaction(connection, () => result = work(connection));
-            return result;
-        }, cancellationToken));
+        return Enqueue(new Job<T>(connection => Db.ImmediateTransaction(connection, () => work(connection)), cancellationToken));
     }
 
     /// <summary>Queues work that runs inside its own immediate transaction.</summary>

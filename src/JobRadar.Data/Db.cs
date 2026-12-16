@@ -54,11 +54,26 @@ public static class Db
     public static void ImmediateTransaction(SqliteConnection connection, Action action)
     {
         ArgumentNullException.ThrowIfNull(action);
+        ImmediateTransaction(connection, () =>
+        {
+            action();
+            return true;
+        });
+    }
+
+    /// <summary>
+    /// Runs the work inside BEGIN IMMEDIATE ... COMMIT and returns its result. If it throws,
+    /// rolls back and rethrows.
+    /// </summary>
+    public static T ImmediateTransaction<T>(SqliteConnection connection, Func<T> work)
+    {
+        ArgumentNullException.ThrowIfNull(work);
         Execute(connection, $"BEGIN IMMEDIATE;");
         try
         {
-            action();
+            var result = work();
             Execute(connection, $"COMMIT;");
+            return result;
         }
         catch
         {
