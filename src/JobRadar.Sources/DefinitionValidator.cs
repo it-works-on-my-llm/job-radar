@@ -46,7 +46,15 @@ public static partial class DefinitionValidator
         Check(hosts.Count > 0, "/hosts", "List at least one host.");
         for (var i = 0; i < hosts.Count; i++)
         {
-            Check(Uri.CheckHostName(hosts[i]) == UriHostNameType.Dns && !hosts[i].Any(char.IsUpper), $"/hosts/{i}", "Must be an exact lowercase hostname.");
+            var host = hosts[i];
+            if (Uri.CheckHostName(host) != UriHostNameType.Dns || host.Any(char.IsUpper))
+            {
+                Error($"/hosts/{i}", "Must be an exact lowercase hostname.");
+            }
+            else if (!host.Contains('.', StringComparison.Ordinal) || host == "localhost" || host.EndsWith(".localhost", StringComparison.Ordinal))
+            {
+                Error($"/hosts/{i}", "Must be a public hostname.");
+            }
         }
 
         Require(d.Politeness, "/politeness");
@@ -146,6 +154,10 @@ public static partial class DefinitionValidator
             if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
             {
                 Error(at, "Must be an absolute https URL.");
+            }
+            else if (uri.UserInfo.Length > 0)
+            {
+                Error(at, "Must not contain user info.");
             }
             else if (!hosts.Contains(uri.IdnHost))
             {

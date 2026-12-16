@@ -69,6 +69,10 @@ public sealed class DefinitionValidatorTests
     [InlineData("offset without param", "/list/pagination/param", "Required for Offset.")]
     [InlineData("cursor without nextPath", "/list/pagination/nextPath", "Required for Cursor.")]
     [InlineData("detail without id", "/detail/request/urlTemplate", "Must contain {id}.")]
+    [InlineData("user info", "/detail/request/urlTemplate", "Must not contain user info.")]
+    [InlineData("localhost", "/hosts/2", "Must be a public hostname.")]
+    [InlineData("single-label host", "/hosts/2", "Must be a public hostname.")]
+    [InlineData("localhost subdomain", "/hosts/2", "Must be a public hostname.")]
     [InlineData("formatVersion 2", "/formatVersion", "Only format version 1 is supported.")]
     public void EachRuleRejectsItsBadCase(string rule, string location, string message)
     {
@@ -104,6 +108,10 @@ public sealed class DefinitionValidatorTests
         ["offset without param"] = d => d["list"]!["pagination"]!.AsObject().Remove("param"),
         ["cursor without nextPath"] = d => d["list"]!["pagination"]!["style"] = "cursor",
         ["detail without id"] = d => d["detail"]!["request"]!["urlTemplate"] = "https://api.example.com/v1/jobs",
+        ["user info"] = d => d["detail"]!["request"]!["urlTemplate"] = "https://user:pass@api.example.com/v1/jobs/{id}",
+        ["localhost"] = d => d["hosts"]!.AsArray().Add("localhost"),
+        ["single-label host"] = d => d["hosts"]!.AsArray().Add("intranet"),
+        ["localhost subdomain"] = d => d["hosts"]!.AsArray().Add("api.localhost"),
         ["formatVersion 2"] = d => d["formatVersion"] = 2,
         ["unknown property"] = d => d["list"]!["request"]!["cookies"] = "a=b",
         ["unknown transform"] = d => d["fields"]!["title"]!["transforms"]![0]!["op"] = "eval",
