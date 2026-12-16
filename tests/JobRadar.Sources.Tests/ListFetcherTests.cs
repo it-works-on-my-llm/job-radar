@@ -131,6 +131,25 @@ public sealed class ListFetcherTests
         Assert.Equal((false, StopReason.UnsupportedPagination, 0, ""), Summary(await Run(new StubHandler(), Paginate("""{ "style": "nextLink", "nextPath": "$.next" }"""))));
     }
 
+    [Fact]
+    public async Task ALimiterSpacesPagesToOneHost()
+    {
+        var time = new ManualTime();
+        var stub = new StubHandler()
+            .On($"{Jobs}?page=1", _ => Page(["a"]))
+            .On($"{Jobs}?page=2", _ => Page([]));
+
+        // The definition's initialRps is 1, so page 2 starts a second after page 1.
+        var run = Run(stub, Paginate("""{ "style": "page", "param": "page" }"""), limiter: new HostRateLimiter(time));
+        await ManualTime.Until(() => time.PendingTimers == 1);
+        Assert.Single(stub.Requests);
+        time.Advance(TimeSpan.FromSeconds(0.99));
+        Assert.Equal(1, time.PendingTimers);
+        time.Advance(TimeSpan.FromSeconds(0.01));
+
+        Assert.Equal((true, StopReason.EmptyPage, 2, "a"), Summary(await run.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken)));
+    }
+
     private static (bool, StopReason, int, string) Summary(ListRun run) =>
         (run.Complete, run.StopReason, run.Pages, string.Join(',', run.Postings.Select(p => p.SourceJobId)));
 
@@ -166,14 +185,14 @@ public sealed class ListFetcherTests
         return response;
     }
 
-    private static async Task<ListRun> Run(StubHandler stub, Action<JsonNode>? tweak = null, ConditionalHeaders? conditional = null)
+    private static async Task<ListRun> Run(StubHandler stub, Action<JsonNode>? tweak = null, ConditionalHeaders? conditional = null, HostRateLimiter? limiter = null)
     {
         var node = JsonNode.Parse(Definition)!;
         tweak?.Invoke(node);
         using var stream = new MemoryStream(Encoding.UTF8.GetBytes(node.ToJsonString()));
         var loaded = DefinitionLoader.Load(stream);
         Assert.Empty(loaded.Errors);
-        using var fetcher = new HttpFetcher(stub);
+        using var fetcher = new HttpFetcher(stub, limiter: limiter);
         var definition = CompiledDefinition.Compile(loaded.Definition ?? throw new InvalidOperationException("No definition."));
         return await ListFetcher.FetchAsync(definition, "acme", fetcher, conditional, TestContext.Current.CancellationToken);
     }

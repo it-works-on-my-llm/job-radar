@@ -300,7 +300,7 @@
           "Avalonia.Desktop": "[12.2.1, )",
           "Avalonia.Themes.Fluent2": "[12.2.1, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )",
-          "JobRadar.Core": "[1.0.0, )"
+          "JobRadar.Core": "[0.1.0-dev, )"
         }
       },
       "jobradar.core": {
