@@ -1,0 +1,183 @@
+using System.Text.RegularExpressions;
+
+namespace JobRadar.Sources;
+
+/// <summary>The engine's own limits; a definition may ask for less, never more.</summary>
+public static class EngineLimits
+{
+    public const int MaxPages = 50;
+    public const int MaxRecords = 10_000;
+    public const long MaxBytes = 20 * 1024 * 1024;
+    public const int TimeoutSeconds = 60;
+    public const double MaxRps = 5;
+}
+
+/// <summary>Checks a definition's structure and reports every error, not just the first.</summary>
+public static partial class DefinitionValidator
+{
+    private static readonly HashSet<string> _placeholders = ["board", "id", "page", "offset", "cursor", "limit"];
+    private static readonly HashSet<string> _headers = new(["Accept", "Accept-Language", "Content-Type"], StringComparer.OrdinalIgnoreCase);
+
+    public static IReadOnlyList<DefinitionError> Validate(SourceDefinition d)
+    {
+        ArgumentNullException.ThrowIfNull(d);
+        var errors = new List<DefinitionError>();
+        void Error(string at, string message) => errors.Add(new(at, message));
+        void Require(object? value, string at)
+        {
+            if (value is null || value is string { Length: 0 })
+            {
+                Error(at, "Required.");
+            }
+        }
+
+        if (d.FormatVersion != 1)
+        {
+            Error("/formatVersion", "Only format version 1 is supported.");
+        }
+
+        Check(d.Id is not null && Slug().IsMatch(d.Id), "/id", "Must be a lowercase slug.");
+        Require(d.Name, "/name");
+        Require(d.Credit, "/credit");
+        Check(d.DefinitionVersion is not null && CalVer().IsMatch(d.DefinitionVersion), "/definitionVersion", "Must be CalVer YYYY.MM.N.");
+        Check(d.MinEngineVersion is not null && SemVer().IsMatch(d.MinEngineVersion), "/minEngineVersion", "Must be SemVer.");
+
+        var hosts = d.Hosts ?? [];
+        Check(hosts.Count > 0, "/hosts", "List at least one host.");
+        for (var i = 0; i < hosts.Count; i++)
+        {
+            Check(Uri.CheckHostName(hosts[i]) == UriHostNameType.Dns && !hosts[i].Any(char.IsUpper), $"/hosts/{i}", "Must be an exact lowercase hostname.");
+        }
+
+        Require(d.Politeness, "/politeness");
+        if (d.Politeness is { } p)
+        {
+            Check(p.InitialRps is > 0 && p.MaxRps is <= EngineLimits.MaxRps && p.InitialRps <= p.MaxRps, "/politeness", $"Needs 0 < initialRps <= maxRps <= {EngineLimits.MaxRps}.");
+        }
+
+        Require(d.Limits, "/limits");
+        if (d.Limits is { } l)
+        {
+            Check(l.MaxPages is > 0 and <= EngineLimits.MaxPages, "/limits/maxPages", $"Must be 1 to {EngineLimits.MaxPages}.");
+            Check(l.MaxRecords is > 0 and <= EngineLimits.MaxRecords, "/limits/maxRecords", $"Must be 1 to {EngineLimits.MaxRecords}.");
+            Check(l.MaxBytes is > 0 and <= EngineLimits.MaxBytes, "/limits/maxBytes", $"Must be 1 to {EngineLimits.MaxBytes}.");
+            Check(l.TimeoutSeconds is > 0 and <= EngineLimits.TimeoutSeconds, "/limits/timeoutSeconds", $"Must be 1 to {EngineLimits.TimeoutSeconds}.");
+        }
+
+        Require(d.Board?.KeyFormat, "/board/keyFormat");
+        var patterns = d.Discovery?.UrlPatterns ?? [];
+        Check(patterns.Count > 0, "/discovery/urlPatterns", "List at least one URL template.");
+        for (var i = 0; i < patterns.Count; i++)
+        {
+            Template(patterns[i], $"/discovery/urlPatterns/{i}");
+        }
+
+        Require(d.List, "/list");
+        if (d.List is { } list)
+        {
+            Request(list.Request, "/list/request");
+            Require(list.Format, "/list/format");
+            Require(list.Records, "/list/records");
+            Require(list.Pagination?.Style, "/list/pagination/style");
+            if (list.Pagination is { Style: { } style } pg)
+            {
+                Check(style is PaginationStyle.None or PaginationStyle.LinkHeader or PaginationStyle.NextUrl or PaginationStyle.NextLink || pg.Param is { Length: > 0 }, "/list/pagination/param", $"Required for {style}.");
+                Check(style != PaginationStyle.Offset || pg.PageSize is > 0, "/list/pagination/pageSize", "Required for offset.");
+                Check(style is not (PaginationStyle.Cursor or PaginationStyle.NextUrl or PaginationStyle.NextLink) || pg.NextPath is { Length: > 0 }, "/list/pagination/nextPath", $"Required for {style}.");
+            }
+        }
+
+        if (d.Detail is { } detail)
+        {
+            Request(detail.Request, "/detail/request");
+            Check(detail.Request?.UrlTemplate?.Contains("{id}", StringComparison.Ordinal) == true, "/detail/request/urlTemplate", "Must contain {id}.");
+            Require(detail.When, "/detail/when");
+        }
+
+        return errors;
+
+        void Check(bool ok, string at, string message)
+        {
+            if (!ok)
+            {
+                Error(at, message);
+            }
+        }
+
+        void Request(RequestSpec? request, string at)
+        {
+            Require(request, at);
+            if (request is null)
+            {
+                return;
+            }
+
+            Require(request.Method, $"{at}/method");
+            Template(request.UrlTemplate, $"{at}/urlTemplate");
+            foreach (var (name, value) in request.Query ?? new Dictionary<string, string>())
+            {
+                Placeholders(value, $"{at}/query/{name}");
+            }
+
+            foreach (var name in (request.Headers ?? new Dictionary<string, string>()).Keys)
+            {
+                if (IsCredentialHeader(name))
+                {
+                    Error($"{at}/headers/{name}", "Credential headers are never allowed.");
+                }
+                else
+                {
+                    Check(_headers.Contains(name), $"{at}/headers/{name}", "Only Accept, Accept-Language and Content-Type are allowed.");
+                }
+            }
+
+            Check(request.Body is null || request.Method == RequestMethod.Post, $"{at}/body", "Only POST requests have a body.");
+        }
+
+        void Template(string? template, string at)
+        {
+            Require(template, at);
+            if (string.IsNullOrEmpty(template) || !Placeholders(template, at))
+            {
+                return;
+            }
+
+            var url = PlaceholderPattern().Replace(template, "x");
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            {
+                Error(at, "Must be an absolute https URL.");
+            }
+            else if (!hosts.Contains(uri.IdnHost))
+            {
+                Error(at, $"Host {uri.IdnHost} isn't in hosts.");
+            }
+        }
+
+        bool Placeholders(string text, string at)
+        {
+            var unknown = PlaceholderPattern().Matches(text).Select(m => m.Groups[1].Value).Where(n => !_placeholders.Contains(n)).ToList();
+            foreach (var name in unknown)
+            {
+                Error(at, $"Unknown placeholder {{{name}}}.");
+            }
+
+            return unknown.Count == 0;
+        }
+    }
+
+    private static bool IsCredentialHeader(string name) =>
+        name.Equals("Cookie", StringComparison.OrdinalIgnoreCase) || name.Equals("Authorization", StringComparison.OrdinalIgnoreCase) ||
+        name.EndsWith("-api-key", StringComparison.OrdinalIgnoreCase);
+
+    [GeneratedRegex("^[a-z0-9]+(-[a-z0-9]+)*$")]
+    private static partial Regex Slug();
+
+    [GeneratedRegex(@"^\d{4}\.(0[1-9]|1[0-2])\.\d+$")]
+    private static partial Regex CalVer();
+
+    [GeneratedRegex(@"^\d+\.\d+\.\d+$")]
+    private static partial Regex SemVer();
+
+    [GeneratedRegex(@"\{([^{}]*)\}")]
+    private static partial Regex PlaceholderPattern();
+}
