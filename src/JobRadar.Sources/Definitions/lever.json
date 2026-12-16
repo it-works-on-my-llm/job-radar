@@ -1,0 +1,41 @@
+{
+  "formatVersion": 1,
+  "id": "lever",
+  "name": "Lever",
+  "definitionVersion": "2026.12.1",
+  "minEngineVersion": "0.1.0",
+  "credit": "Job postings from Lever job boards",
+  "hosts": ["api.lever.co", "jobs.lever.co"],
+  "politeness": { "initialRps": 1, "maxRps": 2 },
+  "limits": { "maxPages": 50, "maxRecords": 5000, "maxBytes": 20971520, "timeoutSeconds": 45 },
+  "board": { "keyFormat": "slug" },
+  "discovery": { "urlPatterns": ["https://jobs.lever.co/{board}"] },
+  "list": {
+    "request": {
+      "method": "GET",
+      "urlTemplate": "https://api.lever.co/v0/postings/{board}",
+      "query": { "mode": "json", "skip": "{offset}", "limit": "{limit}" },
+      "headers": { "Accept": "application/json" }
+    },
+    "format": "json",
+    "records": "$",
+    "pagination": { "style": "offset", "param": "skip", "pageSize": 100, "stopWhen": ["emptyPage", "maxPages"] }
+  },
+  "fields": {
+    "sourceJobId": { "path": "$.id" },
+    "title": { "path": "$.text", "transforms": [{ "op": "trim" }] },
+    "listingUrl": { "path": "$.hostedUrl" },
+    "applyUrl": { "path": "$.applyUrl" },
+    "department": { "paths": ["$.categories.department", "$.categories.team"], "transforms": [{ "op": "first" }] },
+    "location": { "path": "$.categories.location" },
+    "workplaceType": { "path": "$.workplaceType" },
+    "employmentType": { "path": "$.categories.commitment" },
+    "postedAt": { "path": "$.createdAt", "transforms": [{ "op": "parseUnixMillis" }] },
+    "descriptionHtml": { "paths": ["$.description", "$.lists[*][*]", "$.additional"], "transforms": [{ "op": "join", "arg": "\n" }] },
+    "salaryMin": { "path": "$.salaryRange.min" },
+    "salaryMax": { "path": "$.salaryRange.max" },
+    "salaryCurrency": { "path": "$.salaryRange.currency" },
+    "salaryPeriod": { "path": "$.salaryRange.interval" }
+  },
+  "health": { "requiredFields": ["sourceJobId", "title", "listingUrl"], "expectNonEmpty": false }
+}

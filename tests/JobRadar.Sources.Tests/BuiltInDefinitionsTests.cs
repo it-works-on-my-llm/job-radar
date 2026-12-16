@@ -14,7 +14,7 @@ public sealed class BuiltInDefinitionsTests
     {
         var definitions = BuiltInDefinitions.Load();
 
-        Assert.Equal(["ashby", "greenhouse"], definitions.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(["ashby", "greenhouse", "lever", "lever-eu"], definitions.Keys.Order(StringComparer.Ordinal));
         Assert.All(definitions, d => Assert.Empty(DefinitionValidator.Validate(d.Value.Definition)));
     }
 
@@ -141,19 +141,107 @@ public sealed class BuiltInDefinitionsTests
             run.Postings.Select(Show));
     }
 
+    [Fact]
+    public async Task LeverPagesUntilEmptyAndMapsEveryField()
+    {
+        const string Page1 = "https://api.lever.co/v0/postings/example-co?mode=json&skip=0&limit=100";
+        const string Page2 = "https://api.lever.co/v0/postings/example-co?mode=json&skip=100&limit=100";
+
+        var (run, urls) = await FetchPages("lever", (Page1, Fixture("lever-postings.json")), (Page2, "[]"));
+
+        Assert.Equal([Page1, Page2], urls);
+        Assert.Equal((true, StopReason.EmptyPage, 2, 0), (run.Complete, run.StopReason, run.Pages, run.Skipped));
+        Assert.Equal(
+            [
+                """
+                sourceJobId=5d6e7f80-1a2b-4c3d-9e8f-0a1b2c3d4e5f
+                title=Lorem Platform Engineer
+                listingUrl=https://jobs.example.com/example-co/5d6e7f80-1a2b-4c3d-9e8f-0a1b2c3d4e5f
+                applyUrl=https://jobs.example.com/example-co/5d6e7f80-1a2b-4c3d-9e8f-0a1b2c3d4e5f/apply
+                department=Engineering
+                location=Springfield
+                workplaceType=hybrid
+                employmentType=Full-time
+                postedAt=2025-11-24T12:00:00.000Z
+                descriptionHtml=<div>Lorem ipsum.</div>\nRequirements\n<li>Dolor</li><li>Sit</li>\nBenefits\n<li>Amet</li>\n
+                salaryMin=90000
+                salaryMax=110000
+                salaryCurrency=USD
+                salaryPeriod=per-year-salary
+                """,
+                """
+                sourceJobId=6e7f8091-2b3c-4d5e-8f90-1b2c3d4e5f60
+                title=Ipsum Support Specialist
+                listingUrl=https://jobs.example.com/example-co/6e7f8091-2b3c-4d5e-8f90-1b2c3d4e5f60
+                applyUrl=https://jobs.example.com/example-co/6e7f8091-2b3c-4d5e-8f90-1b2c3d4e5f60/apply
+                department=Support
+                location=Remote
+                workplaceType=remote
+                employmentType=(null)
+                postedAt=2025-10-24T14:00:00.500Z
+                descriptionHtml=<p>Consectetur.</p>\n<div>Closing lorem.</div>
+                salaryMin=(null)
+                salaryMax=(null)
+                salaryCurrency=(null)
+                salaryPeriod=(null)
+                """,
+                """
+                sourceJobId=7f8091a2-3c4d-4e5f-9a01-2c3d4e5f6071
+                title=Dolor Account Lead
+                listingUrl=https://jobs.example.com/example-co/7f8091a2-3c4d-4e5f-9a01-2c3d4e5f6071
+                applyUrl=https://jobs.example.com/example-co/7f8091a2-3c4d-4e5f-9a01-2c3d4e5f6071/apply
+                department=Sales
+                location=Shelbyville
+                workplaceType=onsite
+                employmentType=Part-time
+                postedAt=2025-12-03T22:15:00.000Z
+                descriptionHtml=\nDuties\n<li>Tempor</li>\n
+                salaryMin=(null)
+                salaryMax=(null)
+                salaryCurrency=(null)
+                salaryPeriod=(null)
+                """,
+            ],
+            run.Postings.Select(Show));
+    }
+
+    [Fact]
+    public async Task LeverEuUsesTheEuHost()
+    {
+        const string Page1 = "https://api.eu.lever.co/v0/postings/example-co?mode=json&skip=0&limit=100";
+
+        var (run, urls) = await FetchPages("lever-eu", (Page1, "[]"));
+
+        Assert.Equal([Page1], urls);
+        Assert.Equal((true, StopReason.EmptyPage), (run.Complete, run.StopReason));
+    }
+
     private static async Task<(ListRun Run, string Url)> Fetch(string id, string url, string fixture)
     {
-        var body = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Fixtures", fixture), TestContext.Current.CancellationToken);
-        var stub = new StubHandler().On(url, _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        var (run, urls) = await FetchPages(id, (url, Fixture(fixture)));
+        return (run, Assert.Single(urls));
+    }
+
+    private static async Task<(ListRun Run, IReadOnlyList<string> Urls)> FetchPages(string id, params (string Url, string Body)[] pages)
+    {
+        var stub = new StubHandler();
+        foreach (var (url, body) in pages)
+        {
+            stub.On(url, _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "application/json") });
+        }
+
         using var fetcher = new HttpFetcher(stub);
         var run = await ListFetcher.FetchAsync(BuiltInDefinitions.Load()[id], "example-co", fetcher, null, TestContext.Current.CancellationToken);
-        return (run, Assert.Single(stub.Requests).Url);
+        return (run, [.. stub.Requests.Select(r => r.Url)]);
     }
+
+    private static string Fixture(string file) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", file));
 
     private static string Show(MappedPosting posting) => string.Join('\n', posting.Fields.OrderBy(f => f.Key).Select(f =>
         $"{char.ToLowerInvariant(f.Key.ToString()[0])}{f.Key.ToString()[1..]}=" + f.Value.Value switch
         {
-            TextValue t => t.Text,
+            TextValue t => t.Text.Replace("\n", "\\n", StringComparison.Ordinal),
+            NumberValue n => n.Number.ToString(CultureInfo.InvariantCulture),
             DateValue d => d.Date.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss.fff'Z'", CultureInfo.InvariantCulture),
             NullValue => "(null)",
             var other => $"unexpected {other}",
