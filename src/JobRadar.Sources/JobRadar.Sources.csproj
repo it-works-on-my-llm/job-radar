@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../JobRadar.Data/JobRadar.Data.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="JobRadar.Sources.Tests" />
   </ItemGroup>
 </Project>
