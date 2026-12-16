@@ -1,0 +1,38 @@
+{
+  "formatVersion": 1,
+  "id": "ashby",
+  "name": "Ashby",
+  "definitionVersion": "2026.12.1",
+  "minEngineVersion": "0.1.0",
+  "credit": "Job postings from Ashby job boards",
+  "hosts": ["api.ashbyhq.com", "jobs.ashbyhq.com"],
+  "politeness": { "initialRps": 1, "maxRps": 2 },
+  "limits": { "maxPages": 1, "maxRecords": 10000, "maxBytes": 20971520, "timeoutSeconds": 45 },
+  "board": { "keyFormat": "slug" },
+  "discovery": { "urlPatterns": ["https://jobs.ashbyhq.com/{board}"] },
+  "list": {
+    "request": {
+      "method": "GET",
+      "urlTemplate": "https://api.ashbyhq.com/posting-api/job-board/{board}",
+      "query": { "includeCompensation": "true" },
+      "headers": { "Accept": "application/json" }
+    },
+    "format": "json",
+    "records": "$.jobs",
+    "pagination": { "style": "none" }
+  },
+  "fields": {
+    "sourceJobId": { "path": "$.id" },
+    "title": { "path": "$.title", "transforms": [{ "op": "trim" }] },
+    "listingUrl": { "path": "$.jobUrl" },
+    "applyUrl": { "path": "$.applyUrl" },
+    "department": { "path": "$.department" },
+    "location": { "path": "$.location" },
+    "workplaceType": { "path": "$.workplaceType" },
+    "employmentType": { "path": "$.employmentType" },
+    "postedAt": { "path": "$.publishedAt", "transforms": [{ "op": "parseIsoDate" }] },
+    "descriptionHtml": { "path": "$.descriptionHtml" },
+    "salaryText": { "path": "$.compensation.scrapeableCompensationSalarySummary" }
+  },
+  "health": { "requiredFields": ["sourceJobId", "title", "listingUrl"], "expectNonEmpty": false }
+}

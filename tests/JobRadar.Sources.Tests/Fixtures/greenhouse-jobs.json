@@ -1,0 +1,68 @@
+{
+  "jobs": [
+    {
+      "absolute_url": "https://jobs.example.com/example-co/jobs/4012345678",
+      "data_compliance": [
+        { "type": "gdpr", "requires_consent": false, "requires_processing_consent": false, "requires_retention_consent": false, "retention_period": null, "demographic_data_consent_applies": false }
+      ],
+      "internal_job_id": 4009876543,
+      "location": { "name": "Springfield, Example State" },
+      "metadata": null,
+      "id": 4012345678,
+      "updated_at": "2026-11-20T16:30:00-05:00",
+      "requisition_id": "REQ-1001",
+      "title": "  Senior Widget Engineer ",
+      "company_name": "Example Co",
+      "first_published": "2026-11-02T09:15:00-05:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "&lt;p&gt;Lorem ipsum &amp;amp; dolor.&lt;/p&gt;&lt;ul&gt;&lt;li&gt;Sit amet&lt;/li&gt;&lt;/ul&gt;",
+      "departments": [
+        { "id": 101, "name": "Engineering", "child_ids": [], "parent_id": 100 },
+        { "id": 102, "name": "Platform", "child_ids": [], "parent_id": 100 }
+      ],
+      "offices": [{ "id": 201, "name": "Springfield", "location": null, "child_ids": [], "parent_id": null }]
+    },
+    {
+      "absolute_url": "https://jobs.example.com/example-co/jobs/4012345679",
+      "data_compliance": [
+        { "type": "gdpr", "requires_consent": false, "requires_processing_consent": false, "requires_retention_consent": false, "retention_period": null, "demographic_data_consent_applies": false }
+      ],
+      "internal_job_id": 4009876544,
+      "location": { "name": "Remote" },
+      "metadata": null,
+      "id": 4012345679,
+      "updated_at": "2026-10-16T12:00:00Z",
+      "requisition_id": "REQ-1002",
+      "title": "Account Lorem",
+      "company_name": "Example Co",
+      "first_published": "2026-10-15T08:00:00-04:00",
+      "language": "en",
+      "application_deadline": "2026-12-31T23:59:00-05:00",
+      "content": "&lt;p&gt;Consectetur adipiscing.&lt;/p&gt;",
+      "departments": [{ "id": 103, "name": "Sales", "child_ids": [], "parent_id": null }],
+      "offices": [{ "id": 202, "name": "Remote", "location": null, "child_ids": [], "parent_id": null }]
+    },
+    {
+      "absolute_url": "https://jobs.example.com/example-co/jobs/4012345680",
+      "data_compliance": [
+        { "type": "gdpr", "requires_consent": false, "requires_processing_consent": false, "requires_retention_consent": false, "retention_period": null, "demographic_data_consent_applies": false }
+      ],
+      "internal_job_id": 4009876545,
+      "location": { "name": "Shelbyville" },
+      "metadata": null,
+      "id": 4012345680,
+      "updated_at": "2026-12-01T09:00:00+01:00",
+      "requisition_id": "REQ-1003",
+      "title": "Ipsum Analyst",
+      "company_name": "Example Co",
+      "first_published": "2026-12-01T09:00:00+01:00",
+      "language": "en",
+      "application_deadline": null,
+      "content": "Plain lorem text",
+      "departments": [],
+      "offices": []
+    }
+  ],
+  "meta": { "total": 3 }
+}

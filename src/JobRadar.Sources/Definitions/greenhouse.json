@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "id": "greenhouse",
+  "name": "Greenhouse",
+  "definitionVersion": "2026.12.1",
+  "minEngineVersion": "0.1.0",
+  "credit": "Job postings from Greenhouse job boards",
+  "hosts": ["boards-api.greenhouse.io", "boards.greenhouse.io", "job-boards.greenhouse.io"],
+  "politeness": { "initialRps": 1, "maxRps": 2 },
+  "limits": { "maxPages": 1, "maxRecords": 10000, "maxBytes": 20971520, "timeoutSeconds": 45 },
+  "board": { "keyFormat": "slug" },
+  "discovery": { "urlPatterns": ["https://boards.greenhouse.io/{board}", "https://job-boards.greenhouse.io/{board}"] },
+  "list": {
+    "request": {
+      "method": "GET",
+      "urlTemplate": "https://boards-api.greenhouse.io/v1/boards/{board}/jobs",
+      "query": { "content": "true" },
+      "headers": { "Accept": "application/json" }
+    },
+    "format": "json",
+    "records": "$.jobs",
+    "pagination": { "style": "none" }
+  },
+  "fields": {
+    "sourceJobId": { "path": "$.id", "transforms": [{ "op": "toString" }] },
+    "title": { "path": "$.title", "transforms": [{ "op": "trim" }] },
+    "listingUrl": { "path": "$.absolute_url" },
+    "requisitionId": { "path": "$.requisition_id" },
+    "company": { "path": "$.company_name" },
+    "department": { "path": "$.departments[*].name", "transforms": [{ "op": "join", "arg": ", " }] },
+    "location": { "path": "$.location.name" },
+    "postedAt": { "path": "$.first_published", "transforms": [{ "op": "parseIsoDate" }] },
+    "updatedAt": { "path": "$.updated_at", "transforms": [{ "op": "parseIsoDate" }] },
+    "descriptionHtml": { "path": "$.content", "transforms": [{ "op": "htmlDecode" }] }
+  },
+  "health": { "requiredFields": ["sourceJobId", "title", "listingUrl"], "expectNonEmpty": false }
+}

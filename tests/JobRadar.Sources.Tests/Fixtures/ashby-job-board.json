@@ -1,0 +1,98 @@
+{
+  "apiVersion": "1",
+  "jobs": [
+    {
+      "id": "3f2a9c1e-7b4d-4e8a-9c3f-1a2b3c4d5e6f",
+      "title": "Lorem Ipsum Designer ",
+      "department": "Design",
+      "team": "Product Design",
+      "employmentType": "FullTime",
+      "location": "Remote - Example Region",
+      "shouldDisplayCompensationOnJobPostings": true,
+      "secondaryLocations": [
+        { "location": "Springfield", "address": { "postalAddress": { "addressCountry": "Exampleland", "addressLocality": "Springfield", "addressRegion": "" } } }
+      ],
+      "publishedAt": "2026-11-20T10:45:12.345-06:00",
+      "isListed": true,
+      "isRemote": true,
+      "workplaceType": "Remote",
+      "address": { "postalAddress": { "addressCountry": "Exampleland", "addressLocality": "", "addressRegion": "" } },
+      "jobUrl": "https://jobs.example.com/example-co/3f2a9c1e-7b4d-4e8a-9c3f-1a2b3c4d5e6f",
+      "applyUrl": "https://jobs.example.com/example-co/3f2a9c1e-7b4d-4e8a-9c3f-1a2b3c4d5e6f/application",
+      "descriptionHtml": "<p>Dolor sit amet.</p>",
+      "descriptionPlain": "Dolor sit amet.",
+      "compensation": {
+        "compensationTierSummary": "$100K - $120K",
+        "scrapeableCompensationSalarySummary": "$100K - $120K",
+        "compensationTiers": [
+          {
+            "id": "0b1c2d3e-0000-4000-8000-000000000001", "title": "Tier A", "tierSummary": "$100K - $120K", "additionalInformation": null,
+            "components": [
+              { "id": "0b1c2d3e-0000-4000-8000-000000000002", "summary": "$100K - $120K", "compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "USD", "minValue": 100000, "maxValue": 120000 }
+            ]
+          }
+        ],
+        "summaryComponents": [
+          { "compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "USD", "minValue": 100000, "maxValue": 120000 },
+          { "compensationType": "EquityPercentage", "interval": "NONE", "currencyCode": null, "minValue": null, "maxValue": 0.05 }
+        ]
+      }
+    },
+    {
+      "id": "7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+      "title": "Dolor Coordinator",
+      "department": "Operations",
+      "team": "Support",
+      "employmentType": "PartTime",
+      "location": "Shelbyville",
+      "shouldDisplayCompensationOnJobPostings": true,
+      "secondaryLocations": [],
+      "publishedAt": "2026-10-01T00:00:00.000+00:00",
+      "isListed": true,
+      "isRemote": false,
+      "workplaceType": "Hybrid",
+      "address": { "postalAddress": { "addressCountry": "Exampleland", "addressLocality": "Shelbyville", "addressRegion": "North", "postalCode": "" } },
+      "jobUrl": "https://jobs.example.com/example-co/7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f",
+      "applyUrl": "https://jobs.example.com/example-co/7c8d9e0f-1a2b-4c3d-8e4f-5a6b7c8d9e0f/application",
+      "descriptionHtml": "<p>Adipiscing elit.</p><ul><li>Sed do</li></ul>",
+      "descriptionPlain": "Adipiscing elit. Sed do",
+      "compensation": {
+        "compensationTierSummary": "EUR 40K - 50K",
+        "scrapeableCompensationSalarySummary": "EUR 40K - 50K",
+        "compensationTiers": [
+          {
+            "id": "0b1c2d3e-0000-4000-8000-000000000003", "title": "Tier B", "tierSummary": "EUR 40K - 50K", "additionalInformation": null,
+            "components": [
+              { "id": "0b1c2d3e-0000-4000-8000-000000000004", "summary": "EUR 40K - 50K", "compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "EUR", "minValue": 40000, "maxValue": 50000 }
+            ]
+          }
+        ],
+        "summaryComponents": [{ "compensationType": "Salary", "interval": "1 YEAR", "currencyCode": "EUR", "minValue": 40000, "maxValue": 50000 }]
+      }
+    },
+    {
+      "id": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "title": "Tempor Technician",
+      "department": "Field",
+      "team": "Field Services",
+      "employmentType": "Contract",
+      "location": "Ogdenville",
+      "shouldDisplayCompensationOnJobPostings": false,
+      "secondaryLocations": [],
+      "publishedAt": "2026-12-05T08:30:00.5+05:30",
+      "isListed": true,
+      "isRemote": false,
+      "workplaceType": "OnSite",
+      "address": { "postalAddress": { "addressCountry": "Exampleland" } },
+      "jobUrl": "https://jobs.example.com/example-co/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
+      "applyUrl": "https://jobs.example.com/example-co/a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d/application",
+      "descriptionHtml": "<p>Incididunt ut labore.</p>",
+      "descriptionPlain": "Incididunt ut labore.",
+      "compensation": {
+        "compensationTierSummary": null,
+        "compensationTiers": [],
+        "summaryComponents": []
+      }
+    }
+  ]
+}
