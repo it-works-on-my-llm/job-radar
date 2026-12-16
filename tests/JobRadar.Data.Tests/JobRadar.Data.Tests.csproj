@@ -13,6 +13,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="../../src/JobRadar.Data/Migrations/migrations.lock" Link="migrations.lock" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/JobRadar.Data/JobRadar.Data.csproj" />
   </ItemGroup>
 </Project>

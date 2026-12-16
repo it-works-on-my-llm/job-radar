@@ -76,11 +76,42 @@ public static class Db
     /// <summary>Applies the <see cref="DbPragmas"/> set for a role, the only source of pragma text.</summary>
     internal static void ApplyPragmas(SqliteConnection connection, ConnectionRole role)
     {
-        foreach (var (name, value) in DbPragmas.For(role))
+        var newDatabase = role == ConnectionRole.Writer && ScalarInt64(connection, $"PRAGMA page_count;") == 0;
+        foreach (var (name, value) in DbPragmas.For(role, newDatabase))
         {
-            using var command = Create(connection, new Sql($"PRAGMA {name} = {value};", []));
-            command.ExecuteNonQuery();
+            ApplyPragma(connection, name, value);
         }
+    }
+
+    /// <summary>Switches synchronous to FULL for a migration, or back to the normal setting.</summary>
+    internal static void SetSynchronous(SqliteConnection connection, bool full) =>
+        ApplyPragma(connection, "synchronous", full ? DbPragmas.SynchronousDuringMigration : DbPragmas.Synchronous);
+
+    /// <summary>
+    /// Sets PRAGMA user_version. PRAGMA can't take a bound parameter, so the text holds the
+    /// number itself, formatted invariantly from an int: it can only be digits.
+    /// </summary>
+    internal static void SetUserVersion(SqliteConnection connection, int version)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(version);
+        ApplyPragma(connection, "user_version", version.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// Runs a migration script as written: DDL can't be parameterized, and a script may hold
+    /// several statements. Only the migrator creates <see cref="MigrationScript"/>, from the
+    /// embedded Migrations/*.sql resources, so no runtime text reaches this path.
+    /// </summary>
+    internal static void ExecuteScript(SqliteConnection connection, MigrationScript script)
+    {
+        using var command = Create(connection, new Sql(script.Sql, []));
+        command.ExecuteNonQuery();
+    }
+
+    private static void ApplyPragma(SqliteConnection connection, string name, string value)
+    {
+        using var command = Create(connection, new Sql($"PRAGMA {name} = {value};", []));
+        command.ExecuteNonQuery();
     }
 
     private static SqliteCommand Create(SqliteConnection connection, Sql sql)
@@ -88,8 +119,8 @@ public static class Db
         var command = connection.CreateCommand();
         try
         {
-            // The one place CommandText is set: the text comes from SqlHandler literals or DbPragmas
-            // constants, and every value is added below as a parameter.
+            // The one place CommandText is set: the text comes from SqlHandler literals, DbPragmas
+            // constants, an invariant int, or an embedded migration, and every value is a parameter.
 #pragma warning disable RS0030
             command.CommandText = sql.Text;
 #pragma warning restore RS0030

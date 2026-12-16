@@ -9,6 +9,8 @@ public sealed class TempDatabase : IDisposable
 
     public string Path => System.IO.Path.Combine(_folder, "test.db");
 
+    public string BackupsFolder => System.IO.Path.Combine(_folder, "backups");
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

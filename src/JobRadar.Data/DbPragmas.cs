@@ -11,6 +11,7 @@ public static class DbPragmas
     public const string AutoVacuum = "INCREMENTAL";
     public const string JournalMode = "WAL";
     public const string Synchronous = "NORMAL";
+    public const string SynchronousDuringMigration = "FULL";
     public const string ForeignKeys = "ON";
     public const string TempStore = "MEMORY";
     public const string TrustedSchema = "OFF";
@@ -20,12 +21,10 @@ public static class DbPragmas
     public const int WriterCacheSizeKib = -16384;
     public const int ReaderCacheSizeKib = -4096;
 
-    /// <summary>The writer's set. page_size and auto_vacuum only take effect on a new database.</summary>
+    /// <summary>The writer's set on every open.</summary>
     private static readonly IReadOnlyList<(string Name, string Value)> _writer =
     [
         ("busy_timeout", Text(BusyTimeoutMs)),
-        ("page_size", Text(PageSize)),
-        ("auto_vacuum", AutoVacuum),
         ("journal_mode", JournalMode),
         ("synchronous", Synchronous),
         ("foreign_keys", ForeignKeys),
@@ -34,6 +33,14 @@ public static class DbPragmas
         ("journal_size_limit", Text(JournalSizeLimitBytes)),
         ("cache_size", Text(WriterCacheSizeKib)),
     ];
+
+    /// <summary>
+    /// The writer's set on an empty file. page_size and auto_vacuum only take effect before the
+    /// first table, and setting auto_vacuum on an existing database rewrites its header on every
+    /// open, so they're applied only here, ahead of journal_mode.
+    /// </summary>
+    private static readonly IReadOnlyList<(string Name, string Value)> _newWriter =
+        [("page_size", Text(PageSize)), ("auto_vacuum", AutoVacuum), .. _writer];
 
     /// <summary>The readers' set: no page_size or auto_vacuum setup, and a smaller cache.</summary>
     private static readonly IReadOnlyList<(string Name, string Value)> _reader =
@@ -49,9 +56,9 @@ public static class DbPragmas
     ];
 
     /// <summary>The pragma set for a connection role; the only way pragma text reaches <see cref="Db"/>.</summary>
-    internal static IReadOnlyList<(string Name, string Value)> For(ConnectionRole role) => role switch
+    internal static IReadOnlyList<(string Name, string Value)> For(ConnectionRole role, bool newDatabase) => role switch
     {
-        ConnectionRole.Writer => _writer,
+        ConnectionRole.Writer => newDatabase ? _newWriter : _writer,
         ConnectionRole.Reader => _reader,
         _ => throw new ArgumentOutOfRangeException(nameof(role), role, null),
     };
