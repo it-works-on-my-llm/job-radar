@@ -55,7 +55,7 @@ public static partial class RequestBuilder
             return Fail("The URL must be absolute https with no user info.");
         }
 
-        if (!(definition.Definition.Hosts ?? []).Contains(uri.IdnHost, StringComparer.Ordinal))
+        if (!IsAllowed(definition, uri))
         {
             return Fail($"Host {uri.IdnHost} isn't in hosts.");
         }
@@ -80,6 +80,11 @@ public static partial class RequestBuilder
 
         return new(message, null);
     }
+
+    /// <summary>An absolute https URL with no user info whose host is on the definition's list (exact).</summary>
+    internal static bool IsAllowed(CompiledDefinition definition, Uri uri) =>
+        uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo.Length == 0 &&
+        (definition.Definition.Hosts ?? []).Contains(uri.IdnHost, StringComparer.Ordinal);
 
     private static bool BoardKeyMatches(KeyFormat? format, string key) => format switch
     {
