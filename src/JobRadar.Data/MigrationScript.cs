@@ -50,7 +50,8 @@ internal sealed class MigrationScript
                 throw new InvalidOperationException($"Migration resource '{resource}' isn't named NNNN_name.sql.");
             }
 
-            using var stream = assembly.GetManifestResourceStream(resource)!;
+            using var stream = assembly.GetManifestResourceStream(resource)
+                ?? throw new InvalidOperationException($"Migration resource '{resource}' couldn't be read.");
             using var buffer = new MemoryStream();
             stream.CopyTo(buffer);
             scripts.Add(new MigrationScript(version, file[(separator + 1)..], buffer.ToArray()));
