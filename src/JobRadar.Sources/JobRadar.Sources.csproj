@@ -9,6 +9,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Definitions/*.json" LogicalName="JobRadar.Sources.Definitions.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="JobRadar.Sources.Tests" />
   </ItemGroup>
 </Project>
