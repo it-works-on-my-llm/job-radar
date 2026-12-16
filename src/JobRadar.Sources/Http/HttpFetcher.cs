@@ -28,14 +28,18 @@ public sealed class HttpFetcher : IDisposable
     private static readonly TimeSpan _maxRetryAfter = TimeSpan.FromHours(24);
     private readonly HttpClient _client;
     private readonly TimeProvider _time;
+    private readonly HostRateLimiter? _limiter;
 
-    /// <summary>Uses no proxy unless the user configured one.</summary>
-    public HttpFetcher(Uri? proxy = null, TimeProvider? time = null)
-        : this(CreateHandler(proxy), time)
+    /// <summary>
+    /// Uses no proxy unless the user configured one. With a limiter (one for the whole app), each
+    /// request waits its host's turn first.
+    /// </summary>
+    public HttpFetcher(Uri? proxy = null, TimeProvider? time = null, HostRateLimiter? limiter = null)
+        : this(CreateHandler(proxy), time, limiter)
     {
     }
 
-    internal HttpFetcher(HttpMessageHandler handler, TimeProvider? time = null)
+    internal HttpFetcher(HttpMessageHandler handler, TimeProvider? time = null, HostRateLimiter? limiter = null)
     {
         Handler = handler;
         _client = new HttpClient(handler)
@@ -45,6 +49,7 @@ public sealed class HttpFetcher : IDisposable
             DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
         };
         _time = time ?? TimeProvider.System;
+        _limiter = limiter;
     }
 
     /// <summary>The handler in use, so tests can check the public constructor's settings.</summary>
@@ -81,6 +86,10 @@ public sealed class HttpFetcher : IDisposable
             return new(FetchOutcome.BuildError);
         }
 
+        // The host's lease covers the whole request, redirect hops included. The wait for it
+        // doesn't count against the request timeout. Validation guarantees initialRps.
+        using var lease = _limiter is null ? null : await _limiter.AcquireAsync(
+            uri.IdnHost, definition.Definition.Politeness?.InitialRps ?? 1, cancellationToken).ConfigureAwait(false);
         var maxBytes = definition.Definition.Limits?.MaxBytes ?? EngineLimits.MaxBytes;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(definition.Definition.Limits?.TimeoutSeconds ?? EngineLimits.TimeoutSeconds));
