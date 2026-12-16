@@ -4,8 +4,10 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/JobRadar.Core/JobRadar.Core.csproj" />
+    <Project Path="src/JobRadar.Data/JobRadar.Data.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/JobRadar.Core.Tests/JobRadar.Core.Tests.csproj" />
+    <Project Path="tests/JobRadar.Data.Tests/JobRadar.Data.Tests.csproj" />
   </Folder>
 </Solution>
