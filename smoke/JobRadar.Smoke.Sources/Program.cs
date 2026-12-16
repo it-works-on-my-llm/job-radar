@@ -1,0 +1,49 @@
+using System.Text.Json;
+using JobRadar.Sources;
+using JobRadar.Sources.RichText;
+using JobRadar.Sources.Transforms;
+
+// Runs the sources engine, the built-in definitions and the sanitizer under Native AOT.
+try
+{
+    var definitions = BuiltInDefinitions.Load();
+    Check(definitions.Count >= 4 && definitions.ContainsKey("greenhouse"), $"built-in definitions: {string.Join(", ", definitions.Keys)}");
+
+    // Synthetic, in the shape of a Greenhouse list response.
+    using var response = JsonDocument.Parse("""
+        { "jobs": [{ "id": 4012345678, "title": " Widget Engineer ", "absolute_url": "https://jobs.example.com/example-co/jobs/4012345678",
+          "departments": [{ "name": "Engineering" }], "first_published": "2026-11-02T09:15:00-05:00",
+          "content": "&lt;p&gt;Lorem &amp;amp; ipsum&lt;/p&gt;" }], "meta": { "total": 1 } }
+        """);
+    var mapped = RecordMapper.Map(definitions["greenhouse"], response.RootElement, new(new Uri("https://boards-api.greenhouse.io/v1/boards/example-co/jobs")));
+    var posting = mapped.Records is [var one] ? one : throw new InvalidOperationException($"mapped {mapped.Records.Count} records");
+    Check(posting is { SourceJobId: "4012345678", Title: "Widget Engineer" }, "id and title");
+    Check(posting.Fields[FieldTarget.PostedAt].Value is DateValue { Date.Hour: 14 }, "posted date in UTC");
+    var html = posting.Fields[FieldTarget.DescriptionHtml].Value is TextValue t ? t.Text : "";
+    Check(html == "<p>Lorem &amp; ipsum</p>", "decoded description");
+
+    var (document, report) = HtmlSanitizer.Sanitize(
+        """<div><div><p onclick="steal()">Hi <a href="javascript:alert(1)">there</a><script>alert(1)</script></p></div></div><a href="/apply">Apply</a>""",
+        new Uri("https://jobs.example.com/example-co/"));
+    Check(report.DroppedElements == 1 && !report.Truncated, "sanitize report");
+    Check(document.Blocks is [Paragraph { Inlines: [Text { Value: "Hi there" }] }, Paragraph { Inlines: [Link { Inlines: [Text { Value: "Apply" }] } link] }]
+        && link.Href.AbsoluteUri == "https://jobs.example.com/apply", "sanitized tree");
+
+    Console.WriteLine("PASS: sources Native AOT smoke test");
+    return 0;
+}
+#pragma warning disable CA1031 // A smoke test reports every failure as a non-zero exit.
+catch (Exception exception)
+#pragma warning restore CA1031
+{
+    Console.Error.WriteLine($"FAIL: {exception.GetType().Name}: {exception.Message}");
+    return 1;
+}
+
+static void Check(bool ok, string what)
+{
+    if (!ok)
+    {
+        throw new InvalidOperationException($"check failed: {what}");
+    }
+}

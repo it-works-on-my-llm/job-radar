@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/smoke/">
+    <Project Path="smoke/JobRadar.Smoke.Sources/JobRadar.Smoke.Sources.csproj" />
     <Project Path="smoke/JobRadar.Smoke.Sqlite/JobRadar.Smoke.Sqlite.csproj" />
   </Folder>
   <Folder Name="/src/">

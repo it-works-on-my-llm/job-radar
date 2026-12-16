@@ -5,6 +5,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="AngleSharp" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../JobRadar.Data/JobRadar.Data.csproj" />
   </ItemGroup>
 
