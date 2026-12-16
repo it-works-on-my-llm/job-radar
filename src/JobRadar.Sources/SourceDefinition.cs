@@ -47,7 +47,8 @@ public sealed record Pagination(PaginationStyle? Style, string? Param, int? Page
 
 public sealed record DetailSpec(RequestSpec? Request, DetailWhen? When);
 
-public sealed record FieldMapping(string? Path, IReadOnlyList<Transform>? Transforms);
+/// <summary>Path, or Paths read in order with their nodes concatenated; exactly one is set.</summary>
+public sealed record FieldMapping(string? Path, IReadOnlyList<string>? Paths, IReadOnlyList<Transform>? Transforms);
 
 /// <summary>One named transform. Arg is the join separator, prefix, or match pattern; Map is the map table.</summary>
 public sealed record Transform(TransformName? Op, string? Arg, IReadOnlyDictionary<string, string>? Map);
@@ -88,6 +89,7 @@ public enum TransformName
     ParseUnixSeconds,
     ParseUnixMillis,
     Match,
+    HtmlDecode,
 }
 
 /// <summary>The closed set of fields a definition can fill.</summary>
