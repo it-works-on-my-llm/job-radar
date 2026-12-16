@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using JobRadar.Sources.Transforms;
 
 namespace JobRadar.Sources;
 
@@ -130,6 +131,10 @@ public static partial class DefinitionValidator
                 Require(t.Op, $"{at}/transforms/{i}/op");
                 Check(t.Op is not (TransformName.Join or TransformName.Prefix or TransformName.Match) || t.Arg is { Length: > 0 }, $"{at}/transforms/{i}/arg", "Required.");
                 Check(t.Op != TransformName.Match || t.Arg is not { Length: > EngineLimits.MaxMatchPatternLength }, $"{at}/transforms/{i}/arg", $"At most {EngineLimits.MaxMatchPatternLength} characters.");
+                if (t is { Op: TransformName.Match, Arg: { Length: > 0 and <= EngineLimits.MaxMatchPatternLength } pattern })
+                {
+                    MatchPattern(pattern, $"{at}/transforms/{i}/arg", errors);
+                }
                 Check(t.Op != TransformName.Map || t.Map is { Count: > 0 }, $"{at}/transforms/{i}/map", "Required.");
             }
         }
@@ -226,6 +231,18 @@ public static partial class DefinitionValidator
             }
 
             return unknown.Count == 0;
+        }
+    }
+
+    private static void MatchPattern(string pattern, string at, List<DefinitionError> errors)
+    {
+        try
+        {
+            _ = TransformPipeline.CompileMatch(pattern);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException)
+        {
+            errors.Add(new(at, e.Message));
         }
     }
 
