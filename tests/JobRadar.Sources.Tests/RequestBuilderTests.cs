@@ -115,6 +115,10 @@ public sealed class RequestBuilderTests
     }
 
     [Fact]
+    public void UserAgentCarriesTheDevelopmentVersion() =>
+        Assert.StartsWith("JobRadar/0.1.0-dev (+https://", RequestBuilder.UserAgent, StringComparison.Ordinal);
+
+    [Fact]
     public async Task PostSendsTheBodyAsJson()
     {
         var definition = Compile(d =>
