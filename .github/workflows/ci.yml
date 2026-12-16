@@ -33,7 +33,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-latest, macos-26]
+        # #35: GitHub's arm64 macOS runners often aren't assigned, so macOS runs only on
+        # schedule and workflow_dispatch; PRs and pushes leave it out of the matrix.
+        os: >-
+          ${{ fromJSON(
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          && '["ubuntu-22.04", "windows-latest", "macos-26"]'
+          || '["ubuntu-22.04", "windows-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -86,19 +92,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-latest
-            rid: win-x64
-          - runner: windows-11-arm
-            rid: win-arm64
-          - runner: macos-26
-            rid: osx-arm64
-          - runner: macos-26-intel
-            rid: osx-x64
-          - runner: ubuntu-22.04
-            rid: linux-x64
-          - runner: ubuntu-22.04-arm
-            rid: linux-arm64
+        # #35: GitHub's arm64 macOS runners often aren't assigned, so the macOS legs run only
+        # on schedule and workflow_dispatch; PRs and pushes leave them out of the matrix.
+        include: >-
+          ${{ fromJSON(
+          (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+          && '[
+          {"runner": "windows-latest", "rid": "win-x64"},
+          {"runner": "windows-11-arm", "rid": "win-arm64"},
+          {"runner": "macos-26", "rid": "osx-arm64"},
+          {"runner": "macos-26-intel", "rid": "osx-x64"},
+          {"runner": "ubuntu-22.04", "rid": "linux-x64"},
+          {"runner": "ubuntu-22.04-arm", "rid": "linux-arm64"}]'
+          || '[
+          {"runner": "windows-latest", "rid": "win-x64"},
+          {"runner": "windows-11-arm", "rid": "win-arm64"},
+          {"runner": "ubuntu-22.04", "rid": "linux-x64"},
+          {"runner": "ubuntu-22.04-arm", "rid": "linux-arm64"}]') }}
     env:
       RID: ${{ matrix.rid }}
     steps:
