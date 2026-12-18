@@ -315,15 +315,16 @@ public static class RichDocumentCodec
 
         private ImmutableArray<T> Many<T>(Func<T> read)
         {
-            // Every item takes at least one byte, so a count past the remaining bytes is refused before allocating.
+            // Every item takes at least one byte, so a count past the remaining bytes is refused. Capacity is never
+            // reserved from a claimed count: the list starts small and grows only with the items actually read.
             var count = Count();
-            var items = ImmutableArray.CreateBuilder<T>(count);
+            var items = ImmutableArray.CreateBuilder<T>(Math.Min(count, 64));
             for (var i = 0; i < count; i++)
             {
                 items.Add(read());
             }
 
-            return items.MoveToImmutable();
+            return items.ToImmutable();
         }
 
         /// <summary>An unsigned LEB128 count or length, refused when it is past the remaining bytes.</summary>

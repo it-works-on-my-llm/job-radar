@@ -148,6 +148,28 @@ public sealed class RichDocumentCodecTests
     }
 
     [Fact]
+    public void NestedHugeCountsDoNotReserveMemory()
+    {
+        // Just under the cap: format byte, then 8 blockquotes and an innermost invalid tag. Each level is a 4-byte
+        // count claiming every byte left after it (N - 5k at level k), then its tag; zeros pad the rest.
+        var binary = new byte[RichDocumentCodec.MaxDecodedBytes - 1];
+        binary[0] = 1;
+        for (var level = 1; level <= 9; level++)
+        {
+            var at = 1 + (5 * (level - 1));
+            var count = binary.Length - (5 * level);
+            byte[] entry = [(byte)(count | 0x80), (byte)((count >> 7) | 0x80), (byte)((count >> 14) | 0x80), (byte)(count >> 21), level <= 8 ? (byte)4 : (byte)0xFF];
+            entry.CopyTo(binary, at);
+        }
+
+        var stored = Pack(binary);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Assert.False(RichDocumentCodec.TryDecode(stored, out _));
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 100_000_000);
+    }
+
+    [Fact]
     public void TruncatedAndFlippedBytesNeverThrow()
     {
         var stored = RichDocumentCodec.Encode(_everyNode);
