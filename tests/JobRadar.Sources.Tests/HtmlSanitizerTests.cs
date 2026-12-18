@@ -114,7 +114,7 @@ public sealed class HtmlSanitizerTests
 
     private static string Clean(string html) => Render(HtmlSanitizer.Sanitize(html, _base).Document);
 
-    private static string Render(RichDocument document)
+    internal static string Render(RichDocument document)
     {
         var text = new StringBuilder();
         foreach (var block in document.Blocks)

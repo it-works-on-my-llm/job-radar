@@ -3,7 +3,7 @@ using JobRadar.Sources;
 using JobRadar.Sources.RichText;
 using JobRadar.Sources.Transforms;
 
-// Runs the sources engine, the built-in definitions and the sanitizer under Native AOT.
+// Runs the sources engine, the built-in definitions, the sanitizer and the description codec under Native AOT.
 try
 {
     var definitions = BuiltInDefinitions.Load();
@@ -28,6 +28,12 @@ try
     Check(report.DroppedElements == 1 && !report.Truncated, "sanitize report");
     Check(document.Blocks is [Paragraph { Inlines: [Text { Value: "Hi there" }] }, Paragraph { Inlines: [Link { Inlines: [Text { Value: "Apply" }] } link] }]
         && link.Href.AbsoluteUri == "https://jobs.example.com/apply", "sanitized tree");
+
+    var stored = RichDocumentCodec.Encode(document);
+    Check(stored[0] == RichDocumentCodec.BrotliCodec && RichDocumentCodec.TryDecode(stored, out var copy)
+        && copy.Blocks is [Paragraph { Inlines: [Text { Value: "Hi there" }] }, Paragraph { Inlines: [Link { Href.AbsoluteUri: "https://jobs.example.com/apply" }] }]
+        && RichDocumentCodec.Encode(copy).AsSpan().SequenceEqual(stored)
+        && RichDocumentCodec.ContentHash(copy).AsSpan().SequenceEqual(RichDocumentCodec.ContentHash(document)), "codec round trip");
 
     Console.WriteLine("PASS: sources Native AOT smoke test");
     return 0;
