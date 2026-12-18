@@ -27,6 +27,7 @@ public sealed record FetchRunRecord(
 public sealed class SourceStore(WriterService writer, DatabaseReader reader, TimeProvider? time = null)
 {
     private const int NotModified = 304;
+    private const long SecondsPerDay = 86_400;
 
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -80,6 +81,16 @@ public sealed class SourceStore(WriterService writer, DatabaseReader reader, Tim
 
             return id;
         }, cancellationToken);
+    }
+
+    /// <summary>Whether the board had a complete run on <paramref name="now"/>'s UTC day that wasn't answered by 304.</summary>
+    public bool HadFullRunToday(long sourceId, DateTimeOffset now)
+    {
+        var start = now.ToUnixTimeSeconds() / SecondsPerDay * SecondsPerDay;
+        return reader.Read(c => Db.ScalarInt64(c, $"""
+            SELECT EXISTS (SELECT 1 FROM fetch_run WHERE source_id = {sourceId} AND complete = 1 AND status_code IS NOT {NotModified}
+                           AND finished_at >= {start} AND finished_at < {start + SecondsPerDay});
+            """)) == 1;
     }
 
     /// <summary>The newest complete run of a board, or null if it has none.</summary>

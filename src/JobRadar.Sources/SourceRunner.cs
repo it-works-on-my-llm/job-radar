@@ -4,8 +4,9 @@ using JobRadar.Sources.Http;
 namespace JobRadar.Sources;
 
 /// <summary>
-/// Runs one board for the scheduler: sends its saved validators, walks its list, saves the run
-/// and hands the postings on.
+/// Runs one board for the scheduler: walks its list, saves the run and hands the postings on. The
+/// saved validators are sent only after a full run earlier the same UTC day, so each board's first
+/// run of a day lists everything.
 /// </summary>
 public sealed class SourceRunner
 {
@@ -47,9 +48,12 @@ public sealed class SourceRunner
         }
 
         // The scheduler's row was read when it loaded the board, so take the validators the last
-        // run saved.
+        // run saved. Without a complete, non-304 run today, send none: a daily full list keeps the
+        // seen dates of every listed posting fresh, including ones whose rows were pruned.
         var saved = _store.GetSource(source.Id) ?? source;
-        var conditional = saved.ETag is null && saved.LastModified is null ? null : new ConditionalHeaders(saved.ETag, saved.LastModified);
+        var conditional = !_store.HadFullRunToday(source.Id, started) || (saved.ETag is null && saved.LastModified is null)
+            ? null
+            : new ConditionalHeaders(saved.ETag, saved.LastModified);
         var run = await ListFetcher.FetchAsync(definition, source.BoardKey, _fetcher, conditional, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
