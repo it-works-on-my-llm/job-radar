@@ -3,7 +3,7 @@ using JobRadar.Sources;
 using JobRadar.Sources.RichText;
 using JobRadar.Sources.Transforms;
 
-// Runs the sources engine, the built-in definitions, the sanitizer and the description codec under Native AOT.
+// Runs the sources engine, the built-in definitions, the sanitizer, the description codec and plain-text flattening under Native AOT.
 try
 {
     var definitions = BuiltInDefinitions.Load();
@@ -34,6 +34,10 @@ try
         && copy.Blocks is [Paragraph { Inlines: [Text { Value: "Hi there, [email removed]" }] }, Paragraph { Inlines: [Link { Href.AbsoluteUri: "https://jobs.example.com/apply" }] }]
         && RichDocumentCodec.Encode(copy).AsSpan().SequenceEqual(stored)
         && RichDocumentCodec.ContentHash(copy).AsSpan().SequenceEqual(RichDocumentCodec.ContentHash(document)), "codec round trip");
+
+    var flat = PlainText.Flatten(document);
+    Check(flat is [{ Text: "Hi there, [email removed]" }, { Text: "Apply" } apply] && apply.Locate(2) is ([0, 0], 2)
+        && PlainText.Resolve(document, apply.Path, [0, 0]) is Text { Value: "Apply" }, "plain text and offset map");
 
     Console.WriteLine("PASS: sources Native AOT smoke test");
     return 0;
