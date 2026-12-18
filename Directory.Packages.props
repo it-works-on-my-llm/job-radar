@@ -18,6 +18,10 @@
     <PackageVersion Include="SQLite" Version="3.54.1" />
   </ItemGroup>
 
+  <ItemGroup Label="Sources">
+    <PackageVersion Include="AngleSharp" Version="1.11.1" />
+  </ItemGroup>
+
   <ItemGroup Label="Analyzers">
     <PackageVersion Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" Version="5.6.0" />
   </ItemGroup>

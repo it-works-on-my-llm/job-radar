@@ -139,8 +139,15 @@
       "jobradar.sources": {
         "type": "Project",
         "dependencies": {
+          "AngleSharp": "[1.11.1, )",
           "JobRadar.Data": "[0.1.0-dev, )"
         }
+      },
+      "AngleSharp": {
+        "type": "CentralTransitive",
+        "requested": "[1.11.1, )",
+        "resolved": "1.11.1",
+        "contentHash": "BskcFc5NYE33WUoUQyL3xOimeaWRlkV7pSdEfgVal20l9qoS/L1dwDBxug9nGVzWk7FF68HPtHWD6XgjrK1x3w=="
       },
       "Microsoft.Data.Sqlite.Core": {
         "type": "CentralTransitive",
