@@ -35,6 +35,12 @@
           "SQLitePCLRaw.config.e_sqlite3": "[3.0.5, )"
         }
       },
+      "jobradar.extraction": {
+        "type": "Project",
+        "dependencies": {
+          "JobRadar.Sources": "[0.1.0-dev, )"
+        }
+      },
       "jobradar.sources": {
         "type": "Project",
         "dependencies": {
