@@ -32,7 +32,7 @@ public sealed class SourceStoreTests : IAsyncDisposable
 
         Assert.Equal("jobradar-v1-20261215T120100Z.db", Path.GetFileName(Assert.Single(Directory.GetFiles(old.BackupsFolder))));
         using var c = DbConnections.OpenWriter(old.Path);
-        Assert.Equal(2, Db.ScalarInt64(c, $"PRAGMA user_version;"));
+        Assert.Equal(MigrationScript.LoadEmbedded().Count, Db.ScalarInt64(c, $"PRAGMA user_version;"));
         Assert.Equal(3, Db.ScalarInt64(c, $"SELECT count(*) FROM sqlite_schema WHERE name IN ('source', 'fetch_run', 'fetch_run_source_finished');"));
     }
 
