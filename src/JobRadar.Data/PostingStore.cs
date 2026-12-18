@@ -78,6 +78,26 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
         }, cancellationToken);
     }
 
+    /// <summary>
+    /// For a run answered by 304: marks the board's open postings as seen now, moving each posting's
+    /// last_seen_at and its seen row's last_seen_day only when their day is earlier. Returns the postings touched.
+    /// </summary>
+    public Task<int> TouchOpenAsync(long sourceId, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        var (at, today) = (now.ToUnixTimeSeconds(), now.ToUnixTimeSeconds() / SecondsPerDay);
+        return writer.WriteAsync(c =>
+        {
+            Db.Execute(c, $"""
+                UPDATE seen SET last_seen_day = {today}
+                WHERE last_seen_day < {today} AND key IN (SELECT seen_key FROM posting WHERE source_id = {sourceId} AND closed_at IS NULL);
+                """);
+            return Db.Execute(c, $"""
+                UPDATE posting SET last_seen_at = {at}
+                WHERE source_id = {sourceId} AND closed_at IS NULL AND last_seen_at / {SecondsPerDay} < {today};
+                """);
+        }, cancellationToken);
+    }
+
     public Task SetDismissedAsync(long seenKey, bool dismissed, CancellationToken cancellationToken = default) =>
         writer.WriteAsync(c => Db.Execute(c, $"UPDATE seen SET dismissed = {dismissed} WHERE key = {seenKey};"), cancellationToken);
 
