@@ -91,6 +91,82 @@ public sealed class HtmlSanitizerTests
         Assert.False(report.Truncated);
     }
 
+    [Theory]
+    [InlineData("a\u202Eb", "<p>ab</p>")]
+    [InlineData("a\u0001b", "<p>ab</p>")]
+    [InlineData("foo\u200Bbar", "<p>foobar</p>")]
+    [InlineData("\u2066a\u2069\uFEFFb\u2060c\u0085d", "<p>abcd</p>")]
+    [InlineData("<pre>a\u202Eb</pre><table><tr><td>c\u200Bd</td></tr></table>", "<pre>ab</pre><p>cd</p>")]
+    [InlineData("\U0001F469\u200D\U0001F4BB", "<p>\U0001F469\u200D\U0001F4BB</p>")]
+    [InlineData("\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645 a\u200Eb\u00ADc", "<p>\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645 a\u200Eb\u00ADc</p>")]
+    public void InvisibleCharactersAreRemoved(string html, string expected) => Assert.Equal(expected, Clean(html));
+
+    [Theory]
+    [InlineData("jobs@example.com", "[email removed]")]
+    [InlineData("first.last+cv@hr.example.co.uk", "[email removed]")]
+    [InlineData("(jobs@example.com).", "([email removed]).")]
+    [InlineData("jobs\u200B@example.com", "[email removed]")]
+    [InlineData("""<a href="https://example.com/contact">jobs@example.com</a> <code>jobs@example.com</code>""",
+        """<a href="https://example.com/contact">[email removed]</a> <code>[email removed]</code>""")]
+    [InlineData("+1 (555) 010-0199", "[phone removed]")]
+    [InlineData("(555) 010-0199", "[phone removed]")]
+    [InlineData("555-010-0199", "[phone removed]")]
+    [InlineData("555.010.0199", "[phone removed]")]
+    [InlineData("+44 20 7946 0958", "[phone removed]")]
+    [InlineData("Call 020 7946 0958", "Call [phone removed]")]
+    [InlineData("Tel: 030 1234567", "Tel: [phone removed]")]
+    [InlineData("phone 06 12 34 56 78", "phone [phone removed]")]
+    public void ContactsAreReplaced(string html, string expected) => Assert.Equal($"<p>{expected}</p>", Clean(html));
+
+    [Theory]
+    [InlineData("<p><b>Phone:</b> 020 7946 0958</p>", "<p><b>Phone:</b> [phone removed]</p>")]
+    [InlineData("<p>Call us</p><p>020 7946 0958</p>", "<p>Call us</p><p>[phone removed]</p>")]
+    [InlineData("<p>Call us any weekday morning on</p><p>020 7946 0958</p>", "<p>Call us any weekday morning on</p><p>020 7946 0958</p>")]
+    public void CuesCarryAcrossRunsAndBlocksWithinTheWindow(string html, string expected) => Assert.Equal(expected, Clean(html));
+
+    [Theory]
+    [InlineData("https://wa.me/15550100199", "Message us", "<p>Message us</p>", 1)]
+    [InlineData("https://example.com/apply?ref=jobs%40example.com", "Apply", "<p>Apply</p>", 1)]
+    [InlineData("https://example.com/jobs/1", "Apply", "<p><a href=\"https://example.com/jobs/1\">Apply</a></p>", 0)]
+    public void ContactLinksAreUnwrapped(string href, string text, string expected, int removed)
+    {
+        var (document, report) = HtmlSanitizer.Sanitize($"""<p><a href="{href}">{text}</a></p>""", _base);
+
+        Assert.Equal((expected, removed), (Render(document), report.ContactsRemoved));
+    }
+
+    [Theory]
+    [InlineData("@handle")]
+    [InlineData("user@localhost")]
+    [InlineData("example.com")]
+    [InlineData("$120,000 - $150,000")]
+    [InlineData("€150 000 - 180 000")]
+    [InlineData("100-150k")]
+    [InlineData("2020-2024")]
+    [InlineData("2026-12-17")]
+    [InlineData("17.12.2026")]
+    [InlineData("call us by 2026-12-17")]
+    [InlineData("401(k)")]
+    [InlineData("R-1234567")]
+    [InlineData("Job ID 1234567")]
+    [InlineData("version 10.0.405")]
+    [InlineData("ISO 27001")]
+    public void LookalikesAreKept(string text) => Assert.Equal($"<p>{text}</p>", Clean(text));
+
+    [Fact]
+    public void ContactsRemovedCountsReplacementsAndCanBeTurnedOff()
+    {
+        const string Html = "<p>Write to jobs@example.com or hr@example.com, or call 555-010-0199.</p>";
+
+        var (stripped, report) = HtmlSanitizer.Sanitize(Html, _base);
+        var (kept, keptReport) = HtmlSanitizer.Sanitize(Html, _base, stripContacts: false);
+
+        Assert.Equal("<p>Write to [email removed] or [email removed], or call [phone removed].</p>", Render(stripped));
+        Assert.Equal((false, 3), (report.Truncated, report.ContactsRemoved));
+        Assert.Equal("<p>Write to jobs@example.com or hr@example.com, or call 555-010-0199.</p>", Render(kept));
+        Assert.Equal(0, keptReport.ContactsRemoved);
+    }
+
     [Fact]
     public void TheNodeLimitStopsAndKeepsWhatWasBuilt()
     {

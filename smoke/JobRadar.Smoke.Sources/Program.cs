@@ -23,15 +23,15 @@ try
     Check(html == "<p>Lorem &amp; ipsum</p>", "decoded description");
 
     var (document, report) = HtmlSanitizer.Sanitize(
-        """<div><div><p onclick="steal()">Hi <a href="javascript:alert(1)">there</a><script>alert(1)</script></p></div></div><a href="/apply">Apply</a>""",
+        """<div><div><p onclick="steal()">Hi <a href="javascript:alert(1)">there</a>, jobs@example.com<script>alert(1)</script></p></div></div><a href="/apply">Apply</a>""",
         new Uri("https://jobs.example.com/example-co/"));
-    Check(report.DroppedElements == 1 && !report.Truncated, "sanitize report");
-    Check(document.Blocks is [Paragraph { Inlines: [Text { Value: "Hi there" }] }, Paragraph { Inlines: [Link { Inlines: [Text { Value: "Apply" }] } link] }]
+    Check(report is { DroppedElements: 1, ContactsRemoved: 1, Truncated: false }, "sanitize report");
+    Check(document.Blocks is [Paragraph { Inlines: [Text { Value: "Hi there, [email removed]" }] }, Paragraph { Inlines: [Link { Inlines: [Text { Value: "Apply" }] } link] }]
         && link.Href.AbsoluteUri == "https://jobs.example.com/apply", "sanitized tree");
 
     var stored = RichDocumentCodec.Encode(document);
     Check(stored[0] == RichDocumentCodec.BrotliCodec && RichDocumentCodec.TryDecode(stored, out var copy)
-        && copy.Blocks is [Paragraph { Inlines: [Text { Value: "Hi there" }] }, Paragraph { Inlines: [Link { Href.AbsoluteUri: "https://jobs.example.com/apply" }] }]
+        && copy.Blocks is [Paragraph { Inlines: [Text { Value: "Hi there, [email removed]" }] }, Paragraph { Inlines: [Link { Href.AbsoluteUri: "https://jobs.example.com/apply" }] }]
         && RichDocumentCodec.Encode(copy).AsSpan().SequenceEqual(stored)
         && RichDocumentCodec.ContentHash(copy).AsSpan().SequenceEqual(RichDocumentCodec.ContentHash(document)), "codec round trip");
 
