@@ -36,5 +36,8 @@ public sealed record Link(Uri Href, ImmutableArray<Inline> Inlines) : Inline;
 
 public sealed record LineBreak : Inline;
 
-/// <summary>Truncated: the input or node limit cut content. DroppedElements: elements removed with their contents.</summary>
-public sealed record SanitizeReport(bool Truncated, int DroppedElements);
+/// <summary>
+/// Truncated: the input or node limit cut content, or a contact match timed out and its text was removed.
+/// DroppedElements: elements removed with their contents. ContactsRemoved: emails and phones replaced.
+/// </summary>
+public sealed record SanitizeReport(bool Truncated, int DroppedElements, int ContactsRemoved);

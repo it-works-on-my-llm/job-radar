@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Text;
@@ -9,7 +10,8 @@ namespace JobRadar.Sources.RichText;
 
 /// <summary>
 /// Turns untrusted description HTML into a <see cref="RichDocument"/>. The parser runs without
-/// scripting, styles or any loading. Only a small whitelist survives; never throws on input.
+/// scripting, styles or any loading. Only a small whitelist survives; never throws on input. Text is read
+/// without invisible characters, and email addresses and phone numbers are replaced unless asked not to.
 /// </summary>
 public static class HtmlSanitizer
 {
@@ -29,7 +31,12 @@ public static class HtmlSanitizer
     private static readonly FrozenSet<string> _blockLevel = FrozenSet.ToFrozenSet(
         ["p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "blockquote", "pre", "table", "tr", "td", "th", .. _breaks]);
 
-    public static (RichDocument Document, SanitizeReport Report) Sanitize(string html, Uri baseUrl)
+    // Bidi overrides and isolates, zero-width spaces, word joiners, byte order marks and other controls. Tab, LF,
+    // CR and FF stay for whitespace handling; ZWNJ, ZWJ, LRM, RLM and the soft hyphen stay as real text.
+    private static readonly SearchValues<char> _invisible = SearchValues.Create([
+        .. Chars(0x00, 0x08), '\u000B', .. Chars(0x0E, 0x1F), .. Chars(0x7F, 0x9F), '\u200B', '\u2060', '\uFEFF', .. Chars(0x202A, 0x202E), .. Chars(0x2066, 0x2069)]);
+
+    public static (RichDocument Document, SanitizeReport Report) Sanitize(string html, Uri baseUrl, bool stripContacts = true)
     {
         ArgumentNullException.ThrowIfNull(baseUrl);
         var (input, cut) = Cut(html ?? "");
@@ -51,8 +58,15 @@ public static class HtmlSanitizer
 #pragma warning restore CA1031
 
         walker.Root.Flush();
-        return (new([.. walker.Root.Blocks]), new(cut || walker.Truncated, walker.Dropped));
+        var tree = new RichDocument([.. walker.Root.Blocks]);
+        var (stripped, removed, timedOut) = stripContacts ? ContactStripper.Strip(tree) : (tree, 0, false);
+        return (stripped, new(cut || walker.Truncated || timedOut, walker.Dropped, removed));
     }
+
+    private static IEnumerable<char> Chars(int first, int last) => Enumerable.Range(first, last - first + 1).Select(c => (char)c);
+
+    private static string Visible(string text) =>
+        text.AsSpan().ContainsAny(_invisible) ? string.Concat(text.Where(c => !_invisible.Contains(c))) : text;
 
     /// <summary>Cuts at 2 MiB of UTF-8, never inside a surrogate pair.</summary>
     private static (string, bool) Cut(string html)
@@ -99,7 +113,7 @@ public static class HtmlSanitizer
 
                 if (node is IText text)
                 {
-                    sink.Inlines.Append(text.Data);
+                    sink.Inlines.Append(Visible(text.Data));
                 }
                 else if (node is IElement element)
                 {
@@ -228,7 +242,7 @@ public static class HtmlSanitizer
 
                 if (node is IText text)
                 {
-                    sink.Append(text.Data);
+                    sink.Append(Visible(text.Data));
                 }
                 else if (node is IElement element)
                 {
@@ -317,7 +331,7 @@ public static class HtmlSanitizer
                 }
                 else if (node is IText t)
                 {
-                    text.Append(t.Data);
+                    text.Append(Visible(t.Data));
                 }
                 else if (node is IElement e && _dropped.Contains(e.LocalName))
                 {
