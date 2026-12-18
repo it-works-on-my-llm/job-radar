@@ -119,6 +119,23 @@ public sealed class HtmlSanitizerTests
     public void ContactsAreReplaced(string html, string expected) => Assert.Equal($"<p>{expected}</p>", Clean(html));
 
     [Theory]
+    [InlineData("<p><b>Phone:</b> 020 7946 0958</p>", "<p><b>Phone:</b> [phone removed]</p>")]
+    [InlineData("<p>Call us</p><p>020 7946 0958</p>", "<p>Call us</p><p>[phone removed]</p>")]
+    [InlineData("<p>Call us any weekday morning on</p><p>020 7946 0958</p>", "<p>Call us any weekday morning on</p><p>020 7946 0958</p>")]
+    public void CuesCarryAcrossRunsAndBlocksWithinTheWindow(string html, string expected) => Assert.Equal(expected, Clean(html));
+
+    [Theory]
+    [InlineData("https://wa.me/15550100199", "Message us", "<p>Message us</p>", 1)]
+    [InlineData("https://example.com/apply?ref=jobs%40example.com", "Apply", "<p>Apply</p>", 1)]
+    [InlineData("https://example.com/jobs/1", "Apply", "<p><a href=\"https://example.com/jobs/1\">Apply</a></p>", 0)]
+    public void ContactLinksAreUnwrapped(string href, string text, string expected, int removed)
+    {
+        var (document, report) = HtmlSanitizer.Sanitize($"""<p><a href="{href}">{text}</a></p>""", _base);
+
+        Assert.Equal((expected, removed), (Render(document), report.ContactsRemoved));
+    }
+
+    [Theory]
     [InlineData("@handle")]
     [InlineData("user@localhost")]
     [InlineData("example.com")]

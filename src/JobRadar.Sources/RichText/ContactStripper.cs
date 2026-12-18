@@ -6,7 +6,8 @@ namespace JobRadar.Sources.RichText;
 
 /// <summary>
 /// Replaces email addresses and phone numbers in a document's text, code and preformatted strings (link text
-/// included, link targets unchanged). A phone needs a strong signal, so salaries, dates and IDs stay.
+/// included). A phone needs a strong signal, so salaries, dates and IDs stay. A link whose target holds an
+/// email address or a WhatsApp number is unwrapped to its text; other link targets are unchanged.
 /// </summary>
 public static partial class ContactStripper
 {
@@ -15,6 +16,7 @@ public static partial class ContactStripper
     public const string TextRemoved = "[text removed]";
 
     private const int CueWindowChars = 24;
+    private const int ContextChars = CueWindowChars + 9; // The window plus the longest cue word, "telephone".
     private const RegexOptions Options = RegexOptions.CultureInvariant;
     private const int TimeoutMs = 100;
 
@@ -65,35 +67,76 @@ public static partial class ContactStripper
 
         public bool TimedOut { get; private set; }
 
+        // The text just before the current string, in document order, so a cue in another run or block counts.
+        private string _context = "";
+
         public ImmutableArray<Block> Blocks(ImmutableArray<Block> blocks) => [.. blocks.Select(Block)];
 
-        private Block Block(Block block) => block switch
+        private Block Block(Block block)
         {
-            Paragraph p => new Paragraph(Inlines(p.Inlines)),
-            Heading h => new Heading(h.Level, Inlines(h.Inlines)),
-            ListBlock l => new ListBlock(l.Ordered, [.. l.Items.Select(item => new ListItem(Blocks(item.Blocks)))]),
-            Blockquote q => new Blockquote(Blocks(q.Blocks)),
-            Preformatted pre => new Preformatted(Scrub(pre.Text)),
-            _ => block,
+            if (block is Paragraph or Heading or Preformatted)
+            {
+                Seen("\n"); // Text blocks are joined by a line break, which counts toward the window.
+            }
+
+            return block switch
+            {
+                Paragraph p => new Paragraph(Inlines(p.Inlines)),
+                Heading h => new Heading(h.Level, Inlines(h.Inlines)),
+                ListBlock l => new ListBlock(l.Ordered, [.. l.Items.Select(item => new ListItem(Blocks(item.Blocks)))]),
+                Blockquote q => new Blockquote(Blocks(q.Blocks)),
+                Preformatted pre => new Preformatted(Scrub(pre.Text)),
+                _ => block,
+            };
+        }
+
+        private ImmutableArray<Inline> Inlines(ImmutableArray<Inline> inlines) => [.. inlines.SelectMany(Inline)];
+
+        private IEnumerable<Inline> Inline(Inline inline) => inline switch
+        {
+            Text t => [new Text(Scrub(t.Value))],
+            Bold b => [new Bold(Inlines(b.Inlines))],
+            Italic i => [new Italic(Inlines(i.Inlines))],
+            Code c => [new Code(Scrub(c.Text))],
+            Link a when IsContactLink(a.Href) => Unwrap(a),
+            Link a => [new Link(a.Href, Inlines(a.Inlines))],
+            _ => [inline],
         };
 
-        private ImmutableArray<Inline> Inlines(ImmutableArray<Inline> inlines) => [.. inlines.Select(Inline)];
-
-        private Inline Inline(Inline inline) => inline switch
+        private ImmutableArray<Inline> Unwrap(Link link)
         {
-            Text t => new Text(Scrub(t.Value)),
-            Bold b => new Bold(Inlines(b.Inlines)),
-            Italic i => new Italic(Inlines(i.Inlines)),
-            Code c => new Code(Scrub(c.Text)),
-            Link a => new Link(a.Href, Inlines(a.Inlines)),
-            _ => inline,
-        };
+            Removed++;
+            return Inlines(link.Inlines);
+        }
+
+        /// <summary>A target holding an email address, percent-decoded, or a WhatsApp chat. A timeout fails closed.</summary>
+        private bool IsContactLink(Uri href)
+        {
+            if (string.Equals(href.Host, "wa.me", StringComparison.OrdinalIgnoreCase) || string.Equals(href.Host, "api.whatsapp.com", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            try
+            {
+                return Email().IsMatch(Uri.UnescapeDataString(href.AbsoluteUri));
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                TimedOut = true;
+                return true;
+            }
+        }
+
+        private void Seen(string text) =>
+            _context = text.Length >= ContextChars ? text[^ContextChars..] : (_context + text)[^Math.Min(ContextChars, _context.Length + text.Length)..];
 
         /// <summary>Emails first, then phones. A timeout fails closed: the whole string is replaced.</summary>
         private string Scrub(string text)
         {
             if (!text.AsSpan().ContainsAny(_triggers))
             {
+                Seen(text);
                 return text;
             }
 
@@ -105,7 +148,10 @@ public static partial class ContactStripper
                     removed++;
                     return EmailRemoved;
                 });
-                var cueEnds = Cue().Matches(withoutEmails).Select(m => m.Index + m.Length).ToList();
+                // Cue ends are shifted to this string's positions; one in the context ends at zero or before.
+                var context = _context;
+                Seen(withoutEmails);
+                var cueEnds = Cue().Matches(context + withoutEmails).Select(m => m.Index + m.Length - context.Length).ToList();
                 var result = PhoneCandidate().Replace(withoutEmails, m =>
                 {
                     if (!IsPhone(m, cueEnds))
