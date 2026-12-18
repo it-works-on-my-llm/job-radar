@@ -51,6 +51,11 @@ public sealed class HtmlSanitizerTests
     [InlineData("<pre>  line 1\n    <b>line</b> 2</pre>", "<pre>  line 1\n    line 2</pre>")]
     [InlineData("<p>one<p>two</b></p></p><ul><li>a<li>b", "<p>one</p><p>two</p><ul><li><p>a</p></li><li><p>b</p></li></ul>")]
     [InlineData("<p>Café — 東京 🚀 naïve</p>", "<p>Café — 東京 🚀 naïve</p>")]
+    [InlineData("<table><tr><td><p>Base</p><p>$100k</p></td><td>a<br>b</td></tr></table>", "<p>Base $100k · a b</p>")]
+    [InlineData("<table><tr><td><p>Base</p>$100k</td></tr></table>", "<p>Base $100k</p>")]
+    [InlineData("<div><b><div>one</div><div>two</div></b>three</div>", "<p><b>one two</b> three</p>")]
+    [InlineData("<table><caption>Perks</caption><tr><td>Gym</td></tr></table>", "<p>Perks</p><p>Gym</p>")]
+    [InlineData("<pre>a<br>b</pre>", "<pre>a\nb</pre>")]
     public void OtherElementsUnwrapAndTextIsNormalized(string html, string expected) => Assert.Equal(expected, Clean(html));
 
     [Theory]
@@ -73,6 +78,17 @@ public sealed class HtmlSanitizerTests
 
         Assert.Equal("<p>deep bold</p>", Render(document));
         Assert.Equal((false, 1), (report.Truncated, report.DroppedElements));
+    }
+
+    [Theory]
+    [InlineData(40)]
+    [InlineData(HtmlSanitizer.MaxDepth)]
+    public void DeepNestingKeepsBlockEdgesApart(int depth)
+    {
+        var (document, report) = HtmlSanitizer.Sanitize(string.Concat(Enumerable.Repeat("<span>", depth)) + "<div>a</div><div>b</div>", _base);
+
+        Assert.Equal("<p>a b</p>", Render(document));
+        Assert.False(report.Truncated);
     }
 
     [Fact]

@@ -25,6 +25,10 @@ public static class HtmlSanitizer
     private static readonly FrozenSet<string> _breaks = FrozenSet.ToFrozenSet(
         ["div", "section", "article", "header", "footer", "main", "nav", "aside", "address", "figure", "figcaption", "dl", "dt", "dd", "hr", "center", "details", "summary", "fieldset", "caption"]);
 
+    // Their edges separate words wherever text is gathered without structure.
+    private static readonly FrozenSet<string> _blockLevel = FrozenSet.ToFrozenSet(
+        ["p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "blockquote", "pre", "table", "tr", "td", "th", .. _breaks]);
+
     public static (RichDocument Document, SanitizeReport Report) Sanitize(string html, Uri baseUrl)
     {
         ArgumentNullException.ThrowIfNull(baseUrl);
@@ -166,11 +170,13 @@ public static class HtmlSanitizer
                     break;
                 case "pre":
                     sink.Flush();
-                    var literal = TextOf(element);
+                    var literal = TextOf(element).Trim('\n');
                     sink.Add(literal.Length > 0 ? new Preformatted(literal) : null);
                     break;
                 case "table" when element is IHtmlTableElement table:
                     sink.Flush();
+                    var caption = table.Caption is { } c ? Collapse(TextOf(c)) : "";
+                    sink.Add(caption.Length > 0 ? new Paragraph([new Text(caption)]) : null);
                     foreach (var row in table.Rows)
                     {
                         var cells = new InlineSink();
@@ -270,7 +276,18 @@ public static class HtmlSanitizer
                     sink.Close(i => new Link(href, i));
                     break;
                 default:
+                    var spaced = _blockLevel.Contains(name);
+                    if (spaced)
+                    {
+                        sink.Append(" ");
+                    }
+
                     Inlines(element.ChildNodes, sink, depth + 1);
+                    if (spaced)
+                    {
+                        sink.Append(" ");
+                    }
+
                     break;
             }
         }
@@ -280,15 +297,25 @@ public static class HtmlSanitizer
                 ? url
                 : null;
 
-        /// <summary>The text of a subtree without its dropped elements, walked without recursion.</summary>
+        /// <summary>
+        /// The text of a subtree without its dropped elements, walked without recursion. Line breaks and
+        /// the edges of block-level elements, the root's included, become '\n'; null on the stack marks an end.
+        /// </summary>
         private string TextOf(IElement root)
         {
             var text = new StringBuilder();
-            var stack = new Stack<INode>(root.ChildNodes.Reverse());
-            while (stack.Count > 0 && Count())
+            var stack = new Stack<INode?>([root]);
+            while (stack.TryPop(out var node))
             {
-                var node = stack.Pop();
-                if (node is IText t)
+                if (node is null)
+                {
+                    text.Append('\n');
+                }
+                else if (!Count())
+                {
+                    break;
+                }
+                else if (node is IText t)
                 {
                     text.Append(t.Data);
                 }
@@ -296,8 +323,18 @@ public static class HtmlSanitizer
                 {
                     Dropped++;
                 }
+                else if (node is IElement { LocalName: "br" })
+                {
+                    text.Append('\n');
+                }
                 else
                 {
+                    if (node is IElement { LocalName: var name } && _blockLevel.Contains(name))
+                    {
+                        text.Append('\n');
+                        stack.Push(null);
+                    }
+
                     foreach (var child in node.ChildNodes.Reverse())
                     {
                         stack.Push(child);
