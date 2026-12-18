@@ -29,6 +29,13 @@ public static class DbPragmas
     public const string Optimize = "PRAGMA optimize;";
     public const string CheckpointTruncate = "PRAGMA wal_checkpoint(TRUNCATE);";
 
+    /// <summary>
+    /// The pruner's space reclaim: one step returns at most 1,000 free pages to the file system (the
+    /// database uses incremental auto_vacuum), and freelist_count reads how many pages are still free.
+    /// </summary>
+    public const string IncrementalVacuumStep = "PRAGMA incremental_vacuum(1000);";
+    public const string FreelistCount = "PRAGMA freelist_count;";
+
     /// <summary>The writer's set on every open.</summary>
     private static readonly IReadOnlyList<(string Name, string Value)> _writer =
     [
@@ -76,6 +83,8 @@ public static class DbPragmas
         MaintenancePragma.OptimizeAtOpen => OptimizeAtOpen,
         MaintenancePragma.Optimize => Optimize,
         MaintenancePragma.CheckpointTruncate => CheckpointTruncate,
+        MaintenancePragma.IncrementalVacuumStep => IncrementalVacuumStep,
+        MaintenancePragma.FreelistCount => FreelistCount,
         _ => throw new ArgumentOutOfRangeException(nameof(pragma), pragma, null),
     };
 
@@ -95,4 +104,6 @@ internal enum MaintenancePragma
     OptimizeAtOpen,
     Optimize,
     CheckpointTruncate,
+    IncrementalVacuumStep,
+    FreelistCount,
 }
