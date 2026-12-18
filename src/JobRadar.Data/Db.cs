@@ -116,6 +116,13 @@ public static class Db
         command.ExecuteNonQuery();
     }
 
+    /// <summary>Runs one of the fixed maintenance statements from <see cref="DbPragmas"/> and returns its single value.</summary>
+    internal static long MaintenanceScalar(SqliteConnection connection, MaintenancePragma pragma)
+    {
+        using var command = Create(connection, new Sql(DbPragmas.Statement(pragma), []));
+        return Convert.ToInt64(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+    }
+
     /// <summary>Applies the <see cref="DbPragmas"/> set for a role, the only source of pragma text.</summary>
     internal static void ApplyPragmas(SqliteConnection connection, ConnectionRole role)
     {
