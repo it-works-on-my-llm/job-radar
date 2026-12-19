@@ -9,6 +9,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../src/JobRadar.Extraction/JobRadar.Extraction.csproj" />
     <ProjectReference Include="../../src/JobRadar.Sources/JobRadar.Sources.csproj" />
   </ItemGroup>
 </Project>

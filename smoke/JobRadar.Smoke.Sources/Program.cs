@@ -1,9 +1,11 @@
 using System.Text.Json;
+using JobRadar.Extraction.Text;
 using JobRadar.Sources;
 using JobRadar.Sources.RichText;
 using JobRadar.Sources.Transforms;
 
-// Runs the sources engine, the built-in definitions, the sanitizer, the description codec and plain-text flattening under Native AOT.
+// Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening, and
+// text normalization and tokenizing under Native AOT.
 try
 {
     var definitions = BuiltInDefinitions.Load();
@@ -38,6 +40,10 @@ try
     var flat = PlainText.Flatten(document);
     Check(flat is [{ Text: "Hi there, [email removed]" }, { Text: "Apply" } apply] && apply.Locate(2) is ([0, 0], 2)
         && PlainText.Resolve(document, apply.Path, [0, 0]) is Text { Value: "Apply" }, "plain text and offset map");
+
+    var normalized = Normalizer.Normalize("Senior C# / .ＮＥＴ Developer \u2013 $120\u202F000");
+    var tokens = Tokenizer.Tokenize(normalized).Select(token => normalized.Text.Substring(token.Start, token.Length)).ToList();
+    Check(string.Join('|', tokens) == "senior|c#|/|.net|developer|\u2013|$|120 000" && normalized.Map[^1] == 36 && Normalizer.FoldKey("café") == "cafe", "normalize and tokenize");
 
     Console.WriteLine("PASS: sources Native AOT smoke test");
     return 0;
