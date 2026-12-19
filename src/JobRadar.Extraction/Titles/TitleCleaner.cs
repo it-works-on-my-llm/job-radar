@@ -80,7 +80,7 @@ public static partial class TitleCleaner
             {
                 var rest = s[(at + separator.Length)..].Trim();
                 var close = rest.IndexOf(')', StringComparison.Ordinal);
-                if (StartsWithWorkplace(rest, pack) && (separator != "(" || close < 0 || close == rest.Length - 1))
+                if (LeadingWorkplaceWord(rest, pack) is not null && (separator != "(" || close < 0 || close == rest.Length - 1))
                 {
                     cut = at;
                 }
@@ -90,8 +90,9 @@ public static partial class TitleCleaner
         return s[..cut];
     }
 
-    private static bool StartsWithWorkplace(string rest, LanguagePack pack) =>
-        pack.WorkplaceWords.Any(w => rest.StartsWith(w, StringComparison.OrdinalIgnoreCase) && (rest.Length == w.Length || !char.IsLetterOrDigit(rest[w.Length])));
+    /// <summary>The pack's workplace word that <paramref name="text"/> starts with as a whole word, or null.</summary>
+    internal static string? LeadingWorkplaceWord(string text, LanguagePack pack) =>
+        pack.WorkplaceWords.FirstOrDefault(w => text.StartsWith(w, StringComparison.OrdinalIgnoreCase) && (text.Length == w.Length || !char.IsLetterOrDigit(text[w.Length])));
 
     private static string Squeeze(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
 
