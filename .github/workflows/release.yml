@@ -161,6 +161,81 @@ jobs:
           fi
           ls -l
 
+      - name: Build and test the installer (Windows)
+        if: runner.os == 'Windows'
+        env:
+          PACKAGE: ${{ steps.version.outputs.package }}
+          VERSION: ${{ steps.version.outputs.version }}
+          # Git Bash would rewrite arguments that start with / (such as /VERYSILENT) into paths.
+          MSYS_NO_PATHCONV: "1"
+        run: |
+          case "$RID" in
+            win-x64) arch=x64 ;;
+            win-arm64) arch=arm64 ;;
+            *) echo "::error::No installer architecture for $RID."; exit 1 ;;
+          esac
+
+          # Inno Setup 6.7.4 from the official download (the GitHub release that jrsoftware.org
+          # links to), pinned by SHA-256. The runner images carry other versions.
+          inno_setup="$RUNNER_TEMP/innosetup-6.7.4.exe"
+          curl -fsSL --retry 3 -o "$inno_setup" \
+            https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe
+          echo "a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c  $inno_setup" | sha256sum --check --strict
+          inno_dir="$RUNNER_TEMP/InnoSetup"
+          "$inno_setup" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /CURRENTUSER "/DIR=$(cygpath -w "$inno_dir")"
+          iscc="$inno_dir/ISCC.exe"
+          test -x "$iscc"
+
+          "$iscc" /Qp "/DAppVersion=$VERSION" "/DArch=$arch" "/DPublishDir=$(cygpath -w "$PWD/publish")" \
+            "/O$(cygpath -w "$PWD/dist")" packaging/windows/JobRadar.iss
+          setup="dist/$PACKAGE-setup.exe"
+          test -f "$setup"
+
+          # Install silently, run the installed app, then uninstall silently.
+          install_dir="$RUNNER_TEMP/JobRadar-install"
+          "$setup" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER "/DIR=$(cygpath -w "$install_dir")" \
+            "/LOG=$(cygpath -w "$RUNNER_TEMP/install.log")"
+          ls -l "$install_dir"
+          if find "$install_dir" \( -name '*.pdb' -o -name '*.dbg' \) | grep -q .; then
+            echo "::error::The installer contains debug symbols."
+            exit 1
+          fi
+          echo "Running the installed app with --smoke"
+          "$install_dir/JobRadar.App.exe" --smoke < /dev/null
+
+          programs="$(cygpath -u "$APPDATA")/Microsoft/Windows/Start Menu/Programs"
+          test -f "$programs/Job Radar.lnk"
+          # The desktop shortcut is an optional task, unchecked by default.
+          test ! -e "$(cygpath -u "$USERPROFILE")/Desktop/Job Radar.lnk"
+          # No autostart of any kind.
+          test ! -e "$programs/Startup/Job Radar.lnk"
+          if reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\Run' | grep -qi jobradar; then
+            echo "::error::The installer added a Run key."
+            exit 1
+          fi
+
+          data_dir="$(cygpath -u "$LOCALAPPDATA")/JobRadar"
+          mkdir -p "$data_dir"
+          echo "installer test" > "$data_dir/installer-test.txt"
+
+          "$install_dir/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+          # The uninstaller hands over to a copy of itself and returns early; wait for it to finish.
+          for _ in $(seq 1 60); do
+            [ -e "$install_dir" ] || break
+            sleep 1
+          done
+          if [ -e "$install_dir" ]; then
+            echo "::error::The uninstaller left $install_dir behind."
+            ls -lR "$install_dir"
+            exit 1
+          fi
+          test ! -e "$programs/Job Radar.lnk"
+          # A silent uninstall keeps the user's data.
+          test -f "$data_dir/installer-test.txt"
+          rm "$data_dir/installer-test.txt"
+          echo "Install, smoke test and uninstall passed; the data folder was kept."
+          ls -l dist
+
       - name: Build, sign and pack the app (macOS)
         if: runner.os == 'macOS'
         env:
@@ -259,7 +334,9 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.version.outputs.package }}
-          path: dist/${{ steps.version.outputs.package }}.*
+          path: |
+            dist/${{ steps.version.outputs.package }}.*
+            dist/${{ steps.version.outputs.package }}-setup.exe
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -291,6 +368,7 @@ jobs:
           v="${TAG_NAME#v}"
           expected=(
             "JobRadar-$v-win-x64.zip" "JobRadar-$v-win-arm64.zip"
+            "JobRadar-$v-win-x64-setup.exe" "JobRadar-$v-win-arm64-setup.exe"
             "JobRadar-$v-osx-arm64.dmg" "JobRadar-$v-osx-x64.dmg"
             "JobRadar-$v-linux-x64.tar.gz" "JobRadar-$v-linux-x64.AppImage"
             "JobRadar-$v-linux-arm64.tar.gz" "JobRadar-$v-linux-arm64.AppImage"
