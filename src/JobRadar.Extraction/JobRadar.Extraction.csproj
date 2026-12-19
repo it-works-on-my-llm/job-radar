@@ -7,4 +7,8 @@
   <ItemGroup>
     <ProjectReference Include="../JobRadar.Sources/JobRadar.Sources.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Packs/*.json" LogicalName="JobRadar.Extraction.Packs.%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>
