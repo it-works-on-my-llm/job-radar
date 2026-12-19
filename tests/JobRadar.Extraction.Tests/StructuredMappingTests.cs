@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using JobRadar.Extraction.Packs;
@@ -24,12 +25,33 @@ public sealed class StructuredMappingTests
     [InlineData("{ \"text\": \"wfh\"", "{ \"text\": \"Remote\"", "workplace: 'Remote' is listed twice.")]
     [InlineData("\"schemaVersion\": 1,", "\"schemaVersion\": 1, \"colour\": \"red\",", "'colour'")]
     [InlineData("\"schemaVersion\": 1,", "\"schemaVersion\": 2,", "schemaVersion must be 1.")]
+    [InlineData("{ \"definition\": \"lever\",", "{ \"definition\": \"greenhouse\",", "postedDate: 'greenhouse' is listed twice.")]
+    [InlineData("\"definition\": \"ashby\", \"confidence\": \"medium\"", "\"definition\": \"ashby\"", "postedDate: 'ashby' has no confidence.")]
+    [InlineData("\"code\": \"JPY\"", "\"code\": \"jpy\"", "currencyMinorUnits: 'jpy' isn't three uppercase letters.")]
+    [InlineData("\"code\": \"KRW\"", "\"code\": \"JPY\"", "currencyMinorUnits: 'JPY' is listed twice.")]
+    [InlineData("{ \"code\": \"UYW\", \"digits\": 4 }", "{ \"code\": \"UYW\", \"digits\": 5 }", "currencyMinorUnits: 'UYW' has digits 5; digits must be 0 to 4.")]
     public void ABrokenMappingFailsWithAClearMessage(string find, string replace, string message)
     {
         var json = Encoding.UTF8.GetString(MappingBytes());
         Assert.Contains(find, json, StringComparison.Ordinal);
         var error = Assert.Throws<InvalidDataException>(() => StructuredMapping.Load(Encoding.UTF8.GetBytes(json.Replace(find, replace, StringComparison.Ordinal))));
         Assert.Contains(message, error.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("120000", "USD", 12000000L)]
+    [InlineData("5000000", "JPY", 5000000L)]
+    [InlineData("1.2345", "KWD", 1234L)]
+    [InlineData("52.5", null, 5250L)]
+    public void AmountsBecomeWholeMinorUnits(string amount, string? currency, long minor) =>
+        Assert.Equal(minor, StructuredMapping.Default.ToMinorUnits(decimal.Parse(amount, CultureInfo.InvariantCulture), currency));
+
+    [Fact]
+    public void MinorUnitsFollowTheTableAndOverflowGivesNone()
+    {
+        var mapping = StructuredMapping.Default;
+        Assert.Equal((0, 2, 3, 4, 2, 2), (mapping.MinorUnits("JPY"), mapping.MinorUnits("USD"), mapping.MinorUnits("KWD"), mapping.MinorUnits("CLF"), mapping.MinorUnits(null), mapping.MinorUnits("XYZ")));
+        Assert.Null(mapping.ToMinorUnits(decimal.MaxValue, null));
     }
 
     [Fact]

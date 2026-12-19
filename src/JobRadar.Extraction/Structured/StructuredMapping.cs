@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -8,27 +9,48 @@ namespace JobRadar.Extraction.Structured;
 /// <summary>A board's text and the fixed value it means, as stored in the mapping file.</summary>
 public sealed record MappingEntry(string? Text, string? Value);
 
+/// <summary>How far a source definition's posted date can be trusted.</summary>
+public sealed record PostedDateEntry(string? Definition, Confidence? Confidence);
+
+/// <summary>A currency whose minor unit isn't the default, as an ISO 4217 code and its number of decimal digits.</summary>
+public sealed record MinorUnitEntry(string? Code, int? Digits);
+
+/// <summary>Minor-unit digits: the default and the currencies that differ from it.</summary>
+public sealed record CurrencyMinorUnits(int? Default, IReadOnlyList<MinorUnitEntry>? Exceptions);
+
 // Mapping schema v1. Every member is nullable so the validator reports what's missing; unknown members fail at load.
 public sealed record MappingDocument(
     int? SchemaVersion,
     IReadOnlyList<MappingEntry>? Workplace,
     IReadOnlyList<MappingEntry>? EmploymentType,
-    IReadOnlyList<MappingEntry>? SalaryPeriod);
+    IReadOnlyList<MappingEntry>? SalaryPeriod,
+    IReadOnlyList<PostedDateEntry>? PostedDate,
+    CurrencyMinorUnits? CurrencyMinorUnits);
 
-/// <summary>Turns the values boards use for workplace, employment type and salary period into fixed values: data, not code.</summary>
+/// <summary>
+/// Turns the values boards use for workplace, employment type and salary period into fixed values, and holds each
+/// source's posted-date confidence and each currency's minor unit: data, not code.
+/// </summary>
 public sealed class StructuredMapping
 {
     private static readonly Lazy<StructuredMapping> _default = new(() => Load(Embedded.Read("Mappings.structured.json")));
+    private static readonly decimal[] _powersOfTen = [1m, 10m, 100m, 1000m, 10000m];
 
     private readonly Dictionary<string, WorkplaceType> _workplace;
     private readonly Dictionary<string, EmploymentType> _employmentType;
     private readonly Dictionary<string, SalaryPeriod> _salaryPeriod;
+    private readonly Dictionary<string, Confidence> _postedDate;
+    private readonly Dictionary<string, int> _minorUnits;
+    private readonly int _defaultMinorUnits;
 
     private StructuredMapping(MappingDocument mapping, string configVersion)
     {
         _workplace = Compile<WorkplaceType>(mapping.Workplace!);
         _employmentType = Compile<EmploymentType>(mapping.EmploymentType!);
         _salaryPeriod = Compile<SalaryPeriod>(mapping.SalaryPeriod!);
+        _postedDate = mapping.PostedDate!.ToDictionary(e => e.Definition!, e => e.Confidence!.Value, StringComparer.Ordinal);
+        _minorUnits = (mapping.CurrencyMinorUnits!.Exceptions ?? []).ToDictionary(e => e.Code!, e => e.Digits!.Value, StringComparer.OrdinalIgnoreCase);
+        _defaultMinorUnits = mapping.CurrencyMinorUnits.Default!.Value;
         ConfigVersion = configVersion;
     }
 
@@ -44,6 +66,29 @@ public sealed class StructuredMapping
     public EmploymentType? MapEmploymentType(string text) => _employmentType.TryGetValue(Key(text), out var v) ? v : null;
 
     public SalaryPeriod? MapSalaryPeriod(string text) => _salaryPeriod.TryGetValue(Key(text), out var v) ? v : null;
+
+    /// <summary>How far a definition's posted date can be trusted; a definition the mapping doesn't list gets Medium.</summary>
+    public Confidence PostedDateConfidence(string definitionId) => _postedDate.GetValueOrDefault(definitionId, Confidence.Medium);
+
+    /// <summary>The currency's minor-unit digits (JPY 0, USD 2, KWD 3), or the default for no currency or an unlisted one.</summary>
+    public int MinorUnits(string? currency) => currency is not null && _minorUnits.TryGetValue(currency, out var digits) ? digits : _defaultMinorUnits;
+
+    /// <summary>
+    /// The amount in whole minor units (120000 USD is 12000000 cents), rounded half to even at the minor unit; null when
+    /// it doesn't fit in a long.
+    /// </summary>
+    public long? ToMinorUnits(decimal amount, string? currency)
+    {
+        try
+        {
+            var scaled = Math.Round(amount * _powersOfTen[MinorUnits(currency)], MidpointRounding.ToEven);
+            return scaled is >= long.MinValue and <= long.MaxValue ? (long)scaled : null;
+        }
+        catch (OverflowException)
+        {
+            return null;
+        }
+    }
 
     /// <summary>Texts match as their normalized, folded tokens joined by spaces: "Full-Time" and "full-time" agree.</summary>
     public static string Key(string text) => string.Join(' ', LanguagePack.Words(text));
@@ -81,7 +126,69 @@ public sealed class StructuredMapping
         Check<WorkplaceType>("workplace", mapping.Workplace, errors);
         Check<EmploymentType>("employmentType", mapping.EmploymentType, errors);
         Check<SalaryPeriod>("salaryPeriod", mapping.SalaryPeriod, errors);
+        CheckPostedDate(mapping.PostedDate, errors);
+        CheckMinorUnits(mapping.CurrencyMinorUnits, errors);
         return errors;
+    }
+
+    private static void CheckPostedDate(IReadOnlyList<PostedDateEntry>? entries, List<string> errors)
+    {
+        if (entries is not { Count: > 0 })
+        {
+            errors.Add("postedDate must list at least one entry.");
+            return;
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in entries)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Definition))
+            {
+                errors.Add("postedDate: an entry has no definition.");
+            }
+            else if (!seen.Add(entry.Definition))
+            {
+                errors.Add($"postedDate: '{entry.Definition}' is listed twice.");
+            }
+
+            if (entry.Confidence is null)
+            {
+                errors.Add($"postedDate: '{entry.Definition}' has no confidence.");
+            }
+        }
+    }
+
+    private static void CheckMinorUnits(CurrencyMinorUnits? units, List<string> errors)
+    {
+        if (units is null)
+        {
+            errors.Add("currencyMinorUnits is missing.");
+            return;
+        }
+
+        if (units.Default is not (>= 0 and <= 4))
+        {
+            errors.Add($"currencyMinorUnits: the default is {units.Default?.ToString(CultureInfo.InvariantCulture) ?? "missing"}; digits must be 0 to 4.");
+        }
+
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in units.Exceptions ?? [])
+        {
+            var at = $"currencyMinorUnits: '{entry.Code}'";
+            if (entry.Code is not { Length: 3 } code || !code.All(char.IsAsciiLetterUpper))
+            {
+                errors.Add($"{at} isn't three uppercase letters.");
+            }
+            else if (!seen.Add(code))
+            {
+                errors.Add($"{at} is listed twice.");
+            }
+
+            if (entry.Digits is not (>= 0 and <= 4))
+            {
+                errors.Add($"{at} has digits {entry.Digits?.ToString(CultureInfo.InvariantCulture) ?? "missing"}; digits must be 0 to 4.");
+            }
+        }
     }
 
     private static void Check<T>(string section, IReadOnlyList<MappingEntry>? entries, List<string> errors)
@@ -131,6 +238,7 @@ public sealed class StructuredMapping
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-    ReadCommentHandling = JsonCommentHandling.Disallow)]
+    ReadCommentHandling = JsonCommentHandling.Disallow,
+    Converters = [typeof(ConfidenceNames)])]
 [JsonSerializable(typeof(MappingDocument))]
 internal sealed partial class MappingJsonContext : JsonSerializerContext;
