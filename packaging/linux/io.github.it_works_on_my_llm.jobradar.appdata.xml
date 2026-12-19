@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.it_works_on_my_llm.jobradar</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>Job Radar</name>
+  <summary>Find new job postings early</summary>
+  <description>
+    <p>
+      Job Radar is a fast, private desktop app that checks company career boards for new job postings,
+      scores each one from 0 to 100 with reasons you can see and tune, and shows only the ones worth
+      applying to. It runs only while it's open, has no telemetry, and keeps your data on your computer.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.it_works_on_my_llm.jobradar.desktop</launchable>
+  <url type="homepage">https://github.com/it-works-on-my-llm/job-radar</url>
+  <content_rating type="oars-1.1"/>
+</component>

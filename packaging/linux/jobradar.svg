@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Job Radar placeholder icon, drawn for this project: a radar screen with a sweep and one blip. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="#0f2a33"/>
+  <g fill="none" stroke="#3fd0a0" stroke-width="6">
+    <circle cx="128" cy="128" r="96"/>
+    <circle cx="128" cy="128" r="64" stroke-opacity="0.7"/>
+    <circle cx="128" cy="128" r="32" stroke-opacity="0.5"/>
+    <path d="M128 32V224M32 128H224" stroke-width="3" stroke-opacity="0.4"/>
+  </g>
+  <path d="M128 128L128 32A96 96 0 0 1 211 80Z" fill="#3fd0a0" fill-opacity="0.35"/>
+  <path d="M128 128L211 80" stroke="#3fd0a0" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="170" cy="74" r="10" fill="#ffd166"/>
+</svg>
