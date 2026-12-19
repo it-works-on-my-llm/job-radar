@@ -37,6 +37,7 @@ public sealed class PostingIngest(
         var firstSightings = extract is null ? null : store.FirstSightings(keys);
         var incoming = run.Postings.Select((posting, i) => Incoming(keys[i], posting) with
         {
+            // firstSightings is set whenever extract is, and Invoke runs only when extract is set.
             Fields = extract?.Invoke(source, posting, firstSightings!.GetValueOrDefault(keys[i], now), now),
         }).ToList();
         await store.IngestAsync(source.Id, incoming, run.Complete, now, PostingStore.DefaultGraceDays, cancellationToken).ConfigureAwait(false);
