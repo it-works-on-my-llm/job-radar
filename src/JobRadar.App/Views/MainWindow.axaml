@@ -4,6 +4,7 @@
         x:Class="JobRadar.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
+        Icon="avares://JobRadar.App/Assets/jobradar-256.png"
         Width="900"
         Height="600">
   <DockPanel Margin="16">

@@ -173,6 +173,8 @@ jobs:
           cp -R publish/. "$app/Contents/MacOS/"
           find "$app/Contents/MacOS" \( -name '*.pdb' -o -name '*.dbg' -o -name '*.dSYM' \) -prune -exec rm -rf {} +
           cp LICENSE THIRD-PARTY-NOTICES.md "$app/Contents/Resources/"
+          # The icon comes from the committed iconset (packaging/icons/render.sh); signing follows.
+          iconutil --convert icns --output "$app/Contents/Resources/JobRadar.icns" packaging/icons/JobRadar.iconset
           sed "s/@VERSION@/$VERSION/g" packaging/macos/Info.plist > "$app/Contents/Info.plist"
           plutil -lint "$app/Contents/Info.plist"
           test -x "$app/Contents/MacOS/JobRadar.App"
@@ -239,7 +241,7 @@ jobs:
           cp -R publish/. "$appdir/usr/bin/"
           find "$appdir/usr/bin" \( -name '*.pdb' -o -name '*.dbg' \) -delete
           install -m 755 packaging/linux/AppRun "$appdir/AppRun"
-          cp "packaging/linux/$id.desktop" packaging/linux/jobradar.svg "$appdir/"
+          cp "packaging/linux/$id.desktop" packaging/icons/jobradar.svg "$appdir/"
           # appstreamcli validate-tree looks for the desktop file in usr/share/applications.
           cp "packaging/linux/$id.desktop" "$appdir/usr/share/applications/"
           # appimagetool 1.9.1 looks for the AppStream file under the desktop file's name with .appdata.xml.
