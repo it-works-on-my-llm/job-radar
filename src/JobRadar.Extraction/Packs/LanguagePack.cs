@@ -5,11 +5,12 @@ using JobRadar.Extraction.Text;
 
 namespace JobRadar.Extraction.Packs;
 
+/// <summary>How sure a value is. The numbers are stored (migration 0004) and must not change.</summary>
 public enum Confidence
 {
-    High,
-    Medium,
-    Low,
+    High = 0,
+    Medium = 1,
+    Low = 2,
 }
 
 /// <summary>A word or phrase that names a seniority level, as stored in a pack.</summary>
