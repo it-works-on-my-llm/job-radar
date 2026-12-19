@@ -40,12 +40,14 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+      # release-please labels its release PRs and finds merged ones by those labels.
+      issues: write
     outputs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      # release-please-config.json pins the first release with release-as 0.1.0 (JSON has no comments):
-      # remove that line after v0.1.0 ships, or every later release PR stays at 0.1.0.
+      # The manifest starts at 0.0.0: the feat commits since then make the first release 0.1.0, and
+      # bump-minor-pre-major keeps a breaking change from making it 1.0.0.
       - id: release
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
@@ -141,7 +143,15 @@ jobs:
           cp LICENSE THIRD-PARTY-NOTICES.md "dist/$PACKAGE/"
           cd dist
           if [ "$RUNNER_OS" = "Windows" ]; then
-            powershell -NoProfile -Command 'Compress-Archive -Path $env:PACKAGE -DestinationPath ($env:PACKAGE + ".zip")'
+            # The system bsdtar writes zip entries with forward slashes; Compress-Archive in Windows
+            # PowerShell writes backslashes, and Git's tar can't write zips.
+            /c/Windows/System32/tar.exe -a -c -f "$PACKAGE.zip" "$PACKAGE"
+            entries=$(/c/Windows/System32/tar.exe -t -f "$PACKAGE.zip")
+            printf '%s\n' "$entries"
+            if printf '%s\n' "$entries" | grep -qF '\'; then
+              echo "::error::$PACKAGE.zip has an entry path with a backslash."
+              exit 1
+            fi
           else
             tar -czf "$PACKAGE.tar.gz" "$PACKAGE"
           fi
@@ -191,6 +201,10 @@ jobs:
         with:
           subject-path: dist/*
 
+      # gh finds a draft by its tag: release upload and release edit call FetchRelease (gh's
+      # pkg/cmd/release/shared/fetch.go), which also looks the tag up through GraphQL
+      # repository.release(tagName:) and reads a draft by its id, because the REST
+      # releases/tags endpoint returns published releases only.
       - name: Upload to the draft release
         run: gh release upload "$TAG_NAME" dist/* --clobber
 
