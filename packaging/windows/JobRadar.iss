@@ -1,6 +1,7 @@
 ; Job Radar installer for Inno Setup 6. The release workflow compiles it for each Windows
 ; architecture:
-;   ISCC /DAppVersion=X.Y.Z /DArch=x64|arm64 /DPublishDir=<published app> JobRadar.iss
+;   ISCC /DAppVersion=X.Y.Z /DArch=x64|arm64 /DPublishDir=<published app>
+;        /DNoticesFile=<THIRD-PARTY-NOTICES.txt> JobRadar.iss
 ; It installs for the current user only, without admin rights.
 
 #ifndef AppVersion
@@ -8,6 +9,9 @@
 #endif
 #ifndef PublishDir
   #error Pass the published app folder with /DPublishDir=<folder>.
+#endif
+#ifndef NoticesFile
+  #error Pass the generated notices with /DNoticesFile=<THIRD-PARTY-NOTICES.txt>.
 #endif
 #ifndef Arch
   #error Pass the architecture with /DArch=x64 or /DArch=arm64.
@@ -60,7 +64,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 [Files]
 Source: "{#PublishDir}\*"; DestDir: "{app}"; Excludes: "*.pdb,*.dbg"; Flags: ignoreversion recursesubdirs
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#NoticesFile}"; DestDir: "{app}"; Flags: ignoreversion
 
 ; Job Radar runs only while it's open: no Run or RunOnce keys, no Startup folder entry,
 ; no scheduled tasks and no services.
