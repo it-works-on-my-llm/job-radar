@@ -30,32 +30,35 @@ public enum Caveats
 /// <summary>A value with its provenance: origin, the source path it was read from, the rule that made it, confidence and flags.</summary>
 public sealed record Extracted<T>(T Value, Origin Origin, string SourcePath, string RuleId, Confidence Confidence, Caveats Flags);
 
+/// <summary>Stored as posting.workplace (migration 0004): the numbers must not change.</summary>
 public enum WorkplaceType
 {
-    Unknown,
-    Remote,
-    Hybrid,
-    Onsite,
+    Unknown = 0,
+    Remote = 1,
+    Hybrid = 2,
+    Onsite = 3,
 }
 
+/// <summary>Stored as posting.employment_type (migration 0004): the numbers must not change.</summary>
 public enum EmploymentType
 {
-    Unknown,
-    FullTime,
-    PartTime,
-    Contract,
-    Temporary,
-    Internship,
+    Unknown = 0,
+    FullTime = 1,
+    PartTime = 2,
+    Contract = 3,
+    Temporary = 4,
+    Internship = 5,
 }
 
+/// <summary>Stored as posting.salary_period (migration 0004): the numbers must not change.</summary>
 public enum SalaryPeriod
 {
-    Unknown,
-    Year,
-    Month,
-    Week,
-    Day,
-    Hour,
+    Unknown = 0,
+    Year = 1,
+    Month = 2,
+    Week = 3,
+    Day = 4,
+    Hour = 5,
 }
 
 /// <summary>A salary range as posted: either bound may be missing, and the currency is an ISO-style three-letter code or none.</summary>
