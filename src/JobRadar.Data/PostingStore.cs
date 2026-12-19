@@ -4,9 +4,13 @@ using Microsoft.Data.Sqlite;
 
 namespace JobRadar.Data;
 
-/// <summary>One posting from a run. DescriptionData is the stored description, null exactly when DescriptionHash is.</summary>
+/// <summary>
+/// One posting from a run. DescriptionData is the stored description, null exactly when DescriptionHash is.
+/// Fields are the extracted fields; null leaves the stored ones as they are.
+/// </summary>
 public sealed record IncomingPosting(
-    long SeenKey, string SourceJobId, string Title, string ListingUrl, byte[]? DescriptionHash, byte[]? DescriptionData);
+    long SeenKey, string SourceJobId, string Title, string ListingUrl, byte[]? DescriptionHash, byte[]? DescriptionData,
+    PostingFields? Fields = null);
 
 /// <summary>What one ingest did: new and reposted postings, ones seen again, and ones closed or reopened.</summary>
 public sealed record IngestCounts(int New, int Reposted, int Seen, int Closed, int Reopened);
@@ -27,7 +31,8 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
     /// within <paramref name="graceDays"/> days is the same posting: its last-seen values move at most once a
     /// day, changed fields are updated, and a closed posting reopens. A longer gap is a repost: the posting is
     /// reset with reposted set, and the key keeps its first-seen day and dismissal. Only a complete run closes
-    /// this board's open postings that it no longer lists.
+    /// this board's open postings that it no longer lists. New and reposted postings store their fields; one seen
+    /// again rewrites them only when their hash differs. A new key records its exact first-seen time.
     /// </summary>
     public Task<IngestCounts> IngestAsync(
         long sourceId, IReadOnlyList<IncomingPosting> postings, bool complete, DateTimeOffset now, int graceDays = DefaultGraceDays,
@@ -50,20 +55,23 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                 var lastSeenDay = Db.ScalarInt64(c, $"SELECT last_seen_day FROM seen WHERE key = {p.SeenKey};");
                 if (lastSeenDay is null)
                 {
-                    Db.Execute(c, $"INSERT INTO seen (key, first_seen_day, last_seen_day) VALUES ({p.SeenKey}, {today}, {today});");
+                    Db.Execute(c, $"INSERT INTO seen (key, first_seen_day, last_seen_day, first_seen_at) VALUES ({p.SeenKey}, {today}, {today}, {at});");
                     Upsert(c, sourceId, p, at, reposted: false);
+                    WriteFields(c, sourceId, p, always: true);
                     created++;
                 }
                 else if (today - lastSeenDay <= graceDays)
                 {
                     Db.Execute(c, $"UPDATE seen SET last_seen_day = {today} WHERE key = {p.SeenKey} AND last_seen_day < {today};");
                     reopened += SeenAgain(c, sourceId, p, at, today);
+                    WriteFields(c, sourceId, p, always: false);
                     seen++;
                 }
                 else
                 {
                     Db.Execute(c, $"UPDATE seen SET last_seen_day = {today} WHERE key = {p.SeenKey};");
                     Upsert(c, sourceId, p, at, reposted: true);
+                    WriteFields(c, sourceId, p, always: true);
                     reposted++;
                 }
             }
@@ -113,6 +121,33 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
             """, Map));
 
     /// <summary>
+    /// When each seen key was first seen: its exact time, or the start of its first-seen UTC day for keys first seen
+    /// before that time was kept. Keys never seen are left out.
+    /// </summary>
+    public IReadOnlyDictionary<long, DateTimeOffset> FirstSightings(IReadOnlyCollection<long> seenKeys)
+    {
+        ArgumentNullException.ThrowIfNull(seenKeys);
+        var keys = JsonArray(seenKeys, (json, key) => json.WriteNumberValue(key));
+        return reader.Read(c => Db.Query(c, $"""
+            SELECT key, coalesce(first_seen_at, first_seen_day * {SecondsPerDay}) FROM seen WHERE key IN (SELECT value FROM json_each({keys}));
+            """, r => (Key: r.GetInt64(0), At: DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(1)))))
+            .ToDictionary(s => s.Key, s => s.At);
+    }
+
+    /// <summary>A posting's stored fields and their hash, or null when there's no such posting.</summary>
+    public StoredFields? FieldsOf(long postingId) =>
+        reader.Read(c => Db.Query(c, $"""
+            SELECT title_clean, title_key, title_family_key, seniority, seniority_confidence, company, department, locations,
+                   workplace, employment_type, salary_min_minor, salary_max_minor, salary_currency, salary_period,
+                   posted_at, effective_at, evidence, config_version, extractor_version, fields_hash
+            FROM posting WHERE id = {postingId};
+            """, r => new StoredFields(
+                new PostingFields(
+                    Text(r, 0), Text(r, 1), Text(r, 2), Text(r, 3), Int(r, 4), Text(r, 5), Text(r, 6), Text(r, 7), Int(r, 8), Int(r, 9),
+                    Long(r, 10), Long(r, 11), Text(r, 12), Int(r, 13), Long(r, 14), Long(r, 15), Blob(r, 16), Text(r, 17), Int(r, 18)),
+                Blob(r, 19))).SingleOrDefault());
+
+    /// <summary>
     /// The same posting listed again. A row pruned since is left out; otherwise last_seen_at moves only on a
     /// later day, fields are written only when they differ, and a closed row reopens. Returns 1 if it reopened.
     /// </summary>
@@ -141,16 +176,42 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                 last_seen_at = excluded.last_seen_at, closed_at = NULL, reposted = excluded.reposted;
             """);
 
+    /// <summary>
+    /// Writes a posting's fields and their hash; with <paramref name="always"/> false, only when the stored hash
+    /// differs. Null fields leave the stored ones as they are.
+    /// </summary>
+    private static void WriteFields(SqliteConnection c, long sourceId, IncomingPosting p, bool always)
+    {
+        if (p.Fields is not { } f)
+        {
+            return;
+        }
+
+        var hash = f.Hash();
+        Db.Execute(c, $"""
+            UPDATE posting SET title_clean = {f.TitleClean}, title_key = {f.TitleKey}, title_family_key = {f.TitleFamilyKey},
+                seniority = {f.Seniority}, seniority_confidence = {f.SeniorityConfidence}, company = {f.Company},
+                department = {f.Department}, locations = {f.Locations}, workplace = {f.Workplace}, employment_type = {f.EmploymentType},
+                salary_min_minor = {f.SalaryMinMinor}, salary_max_minor = {f.SalaryMaxMinor}, salary_currency = {f.SalaryCurrency},
+                salary_period = {f.SalaryPeriod}, posted_at = {f.PostedAt}, effective_at = {f.EffectiveAt}, evidence = {f.Evidence},
+                config_version = {f.ConfigVersion}, extractor_version = {f.ExtractorVersion}, fields_hash = {hash}
+            WHERE source_id = {sourceId} AND source_job_id = {p.SourceJobId} AND ({always} OR fields_hash IS NOT {hash});
+            """);
+    }
+
     /// <summary>The batch's job ids as one JSON array, so the close query binds a single parameter.</summary>
-    private static string JsonArray(IReadOnlyList<IncomingPosting> postings)
+    private static string JsonArray(IReadOnlyList<IncomingPosting> postings) =>
+        JsonArray(postings, (json, p) => json.WriteStringValue(p.SourceJobId));
+
+    private static string JsonArray<T>(IEnumerable<T> items, Action<Utf8JsonWriter, T> write)
     {
         using var buffer = new MemoryStream();
         using (var json = new Utf8JsonWriter(buffer))
         {
             json.WriteStartArray();
-            foreach (var p in postings)
+            foreach (var item in items)
             {
-                json.WriteStringValue(p.SourceJobId);
+                write(json, item);
             }
 
             json.WriteEndArray();
@@ -158,6 +219,14 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
 
         return Encoding.UTF8.GetString(buffer.ToArray());
     }
+
+    private static string? Text(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetString(i);
+
+    private static int? Int(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetInt32(i);
+
+    private static long? Long(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : r.GetInt64(i);
+
+    private static byte[]? Blob(SqliteDataReader r, int i) => r.IsDBNull(i) ? null : (byte[])r.GetValue(i);
 
     private static PostingRow Map(SqliteDataReader r) => new(
         r.GetInt64(0), r.GetInt64(1), r.GetInt64(2), r.GetString(3), r.GetString(4), r.GetString(5), r.IsDBNull(6) ? null : (byte[])r.GetValue(6),
