@@ -1,11 +1,12 @@
 using System.Text.Json;
+using JobRadar.Extraction.Packs;
 using JobRadar.Extraction.Text;
 using JobRadar.Sources;
 using JobRadar.Sources.RichText;
 using JobRadar.Sources.Transforms;
 
-// Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening, and
-// text normalization and tokenizing under Native AOT.
+// Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening,
+// text normalization and tokenizing, and the English language pack under Native AOT.
 try
 {
     var definitions = BuiltInDefinitions.Load();
@@ -44,6 +45,9 @@ try
     var normalized = Normalizer.Normalize("Senior C# / .ＮＥＴ Developer \u2013 $120\u202F000");
     var tokens = Tokenizer.Tokenize(normalized).Select(token => normalized.Text.Substring(token.Start, token.Length)).ToList();
     Check(string.Join('|', tokens) == "senior|c#|/|.net|developer|\u2013|$|120 000" && normalized.Map[^1] == 36 && Normalizer.FoldKey("café") == "cafe", "normalize and tokenize");
+
+    var pack = LanguagePack.English;
+    Check(pack is { Language: "en", ConfigVersion.Length: 64 } && pack.Ladders.ContainsKey("ii") && pack.Priority("staff") > pack.Priority("senior"), "language pack");
 
     Console.WriteLine("PASS: sources Native AOT smoke test");
     return 0;
