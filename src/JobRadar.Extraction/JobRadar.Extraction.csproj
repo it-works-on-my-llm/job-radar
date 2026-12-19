@@ -10,5 +10,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Packs/*.json" LogicalName="JobRadar.Extraction.Packs.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Mappings/*.json" LogicalName="JobRadar.Extraction.Mappings.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

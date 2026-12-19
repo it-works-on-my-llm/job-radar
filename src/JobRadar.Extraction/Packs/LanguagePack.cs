@@ -36,7 +36,7 @@ public sealed class LanguagePack
     public static readonly IReadOnlyList<string> KnownLevels =
         ["intern", "junior", "mid", "senior", "staff", "principal", "lead", "manager", "head", "director", "vp", "clevel"];
 
-    private static readonly Lazy<LanguagePack> _english = new(() => Load(ReadEmbedded("en.json")));
+    private static readonly Lazy<LanguagePack> _english = new(() => Load(Embedded.Read("Packs.en.json")));
 
     private readonly Dictionary<string, int> _priority;
 
@@ -162,15 +162,6 @@ public sealed class LanguagePack
     }
 
     private static CompiledAlias Compile(PackAlias alias) => new(Words(alias.Text!), alias.Level!, alias.Confidence!.Value);
-
-    private static byte[] ReadEmbedded(string file)
-    {
-        using var stream = typeof(LanguagePack).Assembly.GetManifestResourceStream($"JobRadar.Extraction.Packs.{file}")
-            ?? throw new InvalidOperationException($"The embedded pack {file} couldn't be read.");
-        using var bytes = new MemoryStream();
-        stream.CopyTo(bytes);
-        return bytes.ToArray();
-    }
 }
 
 /// <summary>Confidence values as camelCase names, never as numbers.</summary>

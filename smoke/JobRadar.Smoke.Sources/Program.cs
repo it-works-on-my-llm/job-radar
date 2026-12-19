@@ -1,5 +1,6 @@
 using System.Text.Json;
 using JobRadar.Extraction.Packs;
+using JobRadar.Extraction.Structured;
 using JobRadar.Extraction.Text;
 using JobRadar.Extraction.Titles;
 using JobRadar.Sources;
@@ -7,8 +8,8 @@ using JobRadar.Sources.RichText;
 using JobRadar.Sources.Transforms;
 
 // Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening,
-// text normalization and tokenizing, the English language pack, and title cleaning and keys under
-// Native AOT.
+// text normalization and tokenizing, the English language pack, title cleaning and keys, and
+// structured value mappings under Native AOT.
 try
 {
     var definitions = BuiltInDefinitions.Load();
@@ -52,6 +53,8 @@ try
     Check(pack is { Language: "en", ConfigVersion.Length: 64 } && pack.Ladders.ContainsKey("ii") && pack.Priority("staff") > pack.Priority("senior"), "language pack");
     Check(TitleCleaner.Clean("Senior Backend Engineer (m/w/d) " + char.ConvertFromUtf32(0x1F680)) == "Senior Backend Engineer"
         && TitleKeys.Derive("Sr. Software Engineer") == new TitleKeys("senior software engineer", "software engineer"), "title cleaning and keys");
+    Check(StructuredMapping.Default.MapEmploymentType("Full-time") == EmploymentType.FullTime, "structured mapping");
+    Check(StructuredFields.ConfigVersionOf(pack, StructuredMapping.Default).Length == 64, "structured config version");
 
     Console.WriteLine("PASS: sources Native AOT smoke test");
     return 0;
