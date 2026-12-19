@@ -13,6 +13,8 @@
   <string>Job Radar</string>
   <key>CFBundleExecutable</key>
   <string>JobRadar.App</string>
+  <key>CFBundleIconFile</key>
+  <string>JobRadar</string>
   <key>CFBundleShortVersionString</key>
   <string>@VERSION@</string>
   <key>CFBundleVersion</key>
