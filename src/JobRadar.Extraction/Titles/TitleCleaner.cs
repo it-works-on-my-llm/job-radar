@@ -71,27 +71,42 @@ public static partial class TitleCleaner
     /// Cuts at the first " - ", " | ", an en dash between spaces or "(" whose rest starts with a workplace word ("Engineer - Remote, US");
     /// after "(", only when that parenthesis ends the title.
     /// </summary>
-    private static string DropWorkplaceSuffix(string s, LanguagePack pack)
+    private static string DropWorkplaceSuffix(string s, LanguagePack pack) => s[..FindWorkplaceSuffix(s, pack).At];
+
+    /// <summary>
+    /// The trailing segment <see cref="Clean(string, LanguagePack)"/> cuts as a workplace suffix, without its separator
+    /// ("Remote, US" in "Engineer - Remote, US"), or null when there is none.
+    /// </summary>
+    internal static string? WorkplaceSuffix(string title, LanguagePack pack)
     {
-        var cut = s.Length;
+        var s = DropGenderTags(DropSymbols(title), pack);
+        var (at, separatorLength) = FindWorkplaceSuffix(s, pack);
+        return at < s.Length ? s[(at + separatorLength)..].Trim() : null;
+    }
+
+    /// <summary>Where the workplace suffix starts and its separator's length; At is the text's length when there is none.</summary>
+    private static (int At, int SeparatorLength) FindWorkplaceSuffix(string s, LanguagePack pack)
+    {
+        var cut = (At: s.Length, SeparatorLength: 0);
         foreach (var separator in _separators)
         {
-            for (var at = s.IndexOf(separator, StringComparison.Ordinal); at >= 0 && at < cut; at = s.IndexOf(separator, at + 1, StringComparison.Ordinal))
+            for (var at = s.IndexOf(separator, StringComparison.Ordinal); at >= 0 && at < cut.At; at = s.IndexOf(separator, at + 1, StringComparison.Ordinal))
             {
                 var rest = s[(at + separator.Length)..].Trim();
                 var close = rest.IndexOf(')', StringComparison.Ordinal);
-                if (StartsWithWorkplace(rest, pack) && (separator != "(" || close < 0 || close == rest.Length - 1))
+                if (LeadingWorkplaceWord(rest, pack) is not null && (separator != "(" || close < 0 || close == rest.Length - 1))
                 {
-                    cut = at;
+                    cut = (at, separator.Length);
                 }
             }
         }
 
-        return s[..cut];
+        return cut;
     }
 
-    private static bool StartsWithWorkplace(string rest, LanguagePack pack) =>
-        pack.WorkplaceWords.Any(w => rest.StartsWith(w, StringComparison.OrdinalIgnoreCase) && (rest.Length == w.Length || !char.IsLetterOrDigit(rest[w.Length])));
+    /// <summary>The pack's workplace word that <paramref name="text"/> starts with as a whole word, or null.</summary>
+    internal static string? LeadingWorkplaceWord(string text, LanguagePack pack) =>
+        pack.WorkplaceWords.FirstOrDefault(w => text.StartsWith(w, StringComparison.OrdinalIgnoreCase) && (text.Length == w.Length || !char.IsLetterOrDigit(text[w.Length])));
 
     private static string Squeeze(string s) => string.Concat(s.Where(c => !char.IsWhiteSpace(c)));
 

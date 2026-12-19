@@ -9,7 +9,7 @@ using JobRadar.Sources.Transforms;
 
 // Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening,
 // text normalization and tokenizing, the English language pack, title cleaning and keys, and
-// structured value mappings under Native AOT.
+// structured value mappings and fields under Native AOT.
 try
 {
     var definitions = BuiltInDefinitions.Load();
@@ -55,6 +55,8 @@ try
         && TitleKeys.Derive("Sr. Software Engineer") == new TitleKeys("senior software engineer", "software engineer"), "title cleaning and keys");
     Check(StructuredMapping.Default.MapEmploymentType("Full-time") == EmploymentType.FullTime, "structured mapping");
     Check(StructuredFields.ConfigVersionOf(pack, StructuredMapping.Default).Length == 64, "structured config version");
+    var structured = StructuredExtractor.Extract(posting, new(1, "greenhouse", "acme", "Acme", JobRadar.Data.SourceStatus.Active, false, null, null, DateTimeOffset.UnixEpoch));
+    Check(structured is { Company.Value: "Acme", Department.Value: "Engineering", ConfigVersion.Length: 64 }, "structured fields");
 
     Console.WriteLine("PASS: sources Native AOT smoke test");
     return 0;
