@@ -58,5 +58,42 @@
     { "text": "per hour", "value": "hour" },
     { "text": "per-hour-wage", "value": "hour" },
     { "text": "hr", "value": "hour" }
-  ]
+  ],
+  "postedDate": [
+    { "definition": "greenhouse", "confidence": "high" },
+    { "definition": "lever", "confidence": "high" },
+    { "definition": "lever-eu", "confidence": "high" },
+    { "definition": "ashby", "confidence": "medium" }
+  ],
+  "currencyMinorUnits": {
+    "default": 2,
+    "exceptions": [
+      { "code": "BIF", "digits": 0 },
+      { "code": "CLP", "digits": 0 },
+      { "code": "DJF", "digits": 0 },
+      { "code": "GNF", "digits": 0 },
+      { "code": "ISK", "digits": 0 },
+      { "code": "JPY", "digits": 0 },
+      { "code": "KMF", "digits": 0 },
+      { "code": "KRW", "digits": 0 },
+      { "code": "PYG", "digits": 0 },
+      { "code": "RWF", "digits": 0 },
+      { "code": "UGX", "digits": 0 },
+      { "code": "UYI", "digits": 0 },
+      { "code": "VND", "digits": 0 },
+      { "code": "VUV", "digits": 0 },
+      { "code": "XAF", "digits": 0 },
+      { "code": "XOF", "digits": 0 },
+      { "code": "XPF", "digits": 0 },
+      { "code": "BHD", "digits": 3 },
+      { "code": "IQD", "digits": 3 },
+      { "code": "JOD", "digits": 3 },
+      { "code": "KWD", "digits": 3 },
+      { "code": "LYD", "digits": 3 },
+      { "code": "OMR", "digits": 3 },
+      { "code": "TND", "digits": 3 },
+      { "code": "CLF", "digits": 4 },
+      { "code": "UYW", "digits": 4 }
+    ]
+  }
 }

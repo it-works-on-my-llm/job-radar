@@ -16,6 +16,12 @@ Status: early development. There's nothing to download yet.
 
 See what's done, what's in progress and what's planned on the [public roadmap](https://github.com/users/it-works-on-my-llm/projects/2/views/1).
 
+## Data sources
+
+Job Radar ships data tables written for the project from public facts. Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+- ISO 4217 minor units (facts, project-authored list): how many decimal digits each currency's minor unit has, checked against the list the ISO 4217 maintenance agency publishes.
+
 ## License
 
 Job Radar is released under the [MIT License](LICENSE).

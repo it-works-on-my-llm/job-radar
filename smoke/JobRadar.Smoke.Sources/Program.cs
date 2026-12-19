@@ -1,4 +1,5 @@
 using System.Text.Json;
+using JobRadar.Extraction.Dates;
 using JobRadar.Extraction.Packs;
 using JobRadar.Extraction.Structured;
 using JobRadar.Extraction.Text;
@@ -55,8 +56,11 @@ try
         && TitleKeys.Derive("Sr. Software Engineer") == new TitleKeys("senior software engineer", "software engineer"), "title cleaning and keys");
     Check(StructuredMapping.Default.MapEmploymentType("Full-time") == EmploymentType.FullTime, "structured mapping");
     Check(StructuredFields.ConfigVersionOf(pack, StructuredMapping.Default).Length == 64, "structured config version");
-    var structured = StructuredExtractor.Extract(posting, new(1, "greenhouse", "acme", "Acme", JobRadar.Data.SourceStatus.Active, false, null, null, DateTimeOffset.UnixEpoch));
+    var source = new JobRadar.Data.SourceRow(1, "greenhouse", "acme", "Acme", JobRadar.Data.SourceStatus.Active, false, null, null, DateTimeOffset.UnixEpoch);
+    var structured = StructuredExtractor.Extract(posting, source);
     Check(structured is { Company.Value: "Acme", Department.Value: "Engineering", ConfigVersion.Length: 64 }, "structured fields");
+    var posted = PostingDates.Posted(posting, source, new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
+    Check(posted is { Confidence: Confidence.High, Value.Day: 2, SourcePath: "$.first_published" } && StructuredMapping.Default.ToMinorUnits(1.2345m, "KWD") == 1234, "posted date and minor units");
 
     Console.WriteLine("PASS: sources Native AOT smoke test");
     return 0;
