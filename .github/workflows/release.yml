@@ -46,8 +46,9 @@ jobs:
       release_created: ${{ steps.release.outputs.release_created }}
       tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
-      # The manifest starts at 0.0.0: the feat commits since then make the first release 0.1.0, and
-      # bump-minor-pre-major keeps a breaking change from making it 1.0.0.
+      # With no earlier release, release-please starts at initial-version (0.1.0 in the config), else
+      # 1.0.0; the manifest's 0.0.0 isn't used. initial-version applies only until the first release
+      # exists; after that, bump-minor-pre-major keeps breaking changes on 0.x minor bumps.
       - id: release
         uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
