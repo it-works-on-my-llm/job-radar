@@ -48,6 +48,23 @@ public sealed class StructuredExtractorTests
     }
 
     [Theory]
+    [InlineData("Remote Sensing Scientist", "Denver, CO")]
+    [InlineData("Hybrid Cloud Architect", null)]
+    public void WorkplaceWordsOutsideATitleSuffixNameNoMode(string title, string? location) =>
+        Assert.Null(Extract(title, (FieldTarget.Location, location, "$.location")).Workplace);
+
+    [Theory]
+    [InlineData("Hybrid Cloud Architect (Remote)", null, null, WorkplaceType.Remote, Origin.Derived, Confidence.Medium, Caveats.None, "title")]
+    [InlineData("Engineer - Hybrid", "remote", null, WorkplaceType.Remote, Origin.StructuredAts, Confidence.High, Caveats.Conflict, "$.workplaceType")]
+    [InlineData("Remote Sensing Scientist", null, "Remote - US", WorkplaceType.Remote, Origin.Derived, Confidence.Medium, Caveats.None, "$.location")]
+    public void ATitleNamesAModeOnlyInItsSuffix(
+        string title, string? workplace, string? location, WorkplaceType value, Origin origin, Confidence confidence, Caveats flags, string path)
+    {
+        var found = Extract(title, (FieldTarget.WorkplaceType, workplace, "$.workplaceType"), (FieldTarget.Location, location, "$.location")).Workplace!;
+        Assert.Equal((value, origin, confidence, flags, path), (found.Value, found.Origin, found.Confidence, found.Flags, found.SourcePath));
+    }
+
+    [Theory]
     [InlineData("Full-time", EmploymentType.FullTime, Confidence.High)]
     [InlineData("FullTime", EmploymentType.FullTime, Confidence.High)]
     [InlineData("Internship", EmploymentType.Internship, Confidence.High)]

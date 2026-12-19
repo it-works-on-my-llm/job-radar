@@ -83,6 +83,8 @@ public static class StructuredExtractor
     /// <summary>
     /// The board's mapped value wins, flagged as a conflict when the title or location names another mode. With no
     /// value, or one that maps to unknown, workplace words in the title and location fill in: hybrid, then remote, then onsite.
+    /// A title's words count only inside its workplace suffix ("- Remote", "(Hybrid)"), so "Remote Sensing Scientist" and
+    /// "Hybrid Cloud Architect" name no mode; the location is read in full.
     /// </summary>
     private static Extracted<WorkplaceType>? Workplace(MappedPosting posting, LanguagePack pack, StructuredMapping mapping)
     {
@@ -91,7 +93,7 @@ public static class StructuredExtractor
         var modes = new HashSet<WorkplaceType>();
         var paths = new List<string>();
         var title = posting.Fields.TryGetValue(FieldTarget.Title, out var titleField) ? titleField.Path : "title";
-        foreach (var (text, at) in new[] { (posting.Title, title), Text(posting.Fields, FieldTarget.Location) })
+        foreach (var (text, at) in new[] { (TitleCleaner.WorkplaceSuffix(posting.Title, pack), title), Text(posting.Fields, FieldTarget.Location) })
         {
             var words = LanguagePack.Words(text ?? "");
             var named = pack.WorkplaceWords.Where(w => Contains(words, LanguagePack.Words(w))).Select(mapping.MapWorkplace)
