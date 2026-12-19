@@ -16,8 +16,9 @@ public readonly record struct Token(int Start, int Length, TokenKind Kind);
 public static class Tokenizer
 {
     /// <summary>
-    /// Words are runs of letters and digits, where '.', '-', '/' and '+' join two runs; a leading '.' before
-    /// a letter stays, and so does a trailing '#' or '++' after a letter. A token starting with a digit that
+    /// Words are runs of letters and digits, where '.', '-', '/' and '+' join the next run only once the word
+    /// already has a letter (x86-64 and node.js stay whole, but 3-5 and 24/7 split); a leading '.' before a
+    /// letter stays, and so does a trailing '#' or '++' after a letter. A token starting with a digit that
     /// is only digit groups separated by ',', '.', '\'' or a grouping space is a number. Anything else that
     /// isn't whitespace is a symbol of one character (one code point).
     /// </summary>
@@ -67,7 +68,8 @@ public static class Tokenizer
             return start;
         }
 
-        while (end + 1 < s.Length && s[end] is '.' or '-' or '/' or '+' && IsWordChar(s, end + 1))
+        var letter = HasLetter(s, i, end);
+        while (letter && end + 1 < s.Length && s[end] is '.' or '-' or '/' or '+' && IsWordChar(s, end + 1))
         {
             end = RunEnd(s, end + 1);
         }
@@ -108,6 +110,19 @@ public static class Tokenizer
         }
 
         return i;
+    }
+
+    private static bool HasLetter(string s, int from, int to)
+    {
+        for (var i = from; i < to; i += char.IsSurrogatePair(s, i) ? 2 : 1)
+        {
+            if (Rune.TryGetRuneAt(s, i, out var rune) && Rune.IsLetter(rune))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static int RunEnd(string s, int i)

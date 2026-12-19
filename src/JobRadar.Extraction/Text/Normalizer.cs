@@ -17,7 +17,8 @@ public static class Normalizer
     /// <summary>
     /// Builds the matching copy. Each text element of <paramref name="text"/> is transformed on its own:
     /// soft hyphens, zero-width characters and BOMs are removed; special spaces become ' '; dashes other
-    /// than the en dash become '-', and curly quotes straight ones; then NFKC, invariant lowercase, and ß to ss.
+    /// than the en dash become '-', and curly quotes straight ones; then NFKC, invariant lowercase
+    /// (with the dotted capital İ, which invariant lowercase leaves unchanged, made 'i'), and ß to ss.
     /// </summary>
     public static NormText Normalize(string text)
     {
@@ -59,7 +60,7 @@ public static class Normalizer
 
     /// <summary>
     /// For keys only: strips accents from normalized text (NFD, nonspacing marks dropped, NFC) and folds the
-    /// letters that have no decomposition: ø, æ, œ, ł, đ and þ.
+    /// letters that have no decomposition: ø, æ, œ, ł, đ, þ and the dotless ı.
     /// </summary>
     public static string FoldKey(string normalized)
     {
@@ -80,6 +81,7 @@ public static class Normalizer
                 'ł' => "l",
                 'đ' => "d",
                 'þ' => "th",
+                '\u0131' => "i",
                 _ => c.ToString(),
             });
         }
@@ -100,7 +102,7 @@ public static class Normalizer
 
     private static string Lower(string s)
     {
-        var lower = s.ToLowerInvariant();
+        var lower = s.ToLowerInvariant().Replace('\u0130', 'i');
         return lower.Contains('ß', StringComparison.Ordinal) ? lower.Replace("ß", "ss", StringComparison.Ordinal) : lower;
     }
 

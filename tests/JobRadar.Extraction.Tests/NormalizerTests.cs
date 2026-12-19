@@ -19,7 +19,7 @@ public sealed class NormalizerTests
     [InlineData("\u201CRemote\u201D \u2018ok\u2019 \u201Ea\u201F \u201Ab\u201B", "\"remote\" 'ok' \"a\" 'b'")]
     [InlineData("a\u00A0b\u2009c\u3000d", "a b c d")]
     [InlineData("a\u200Bb\u200Cc\u200Dd\uFEFFe", "abcde")]
-    [InlineData("İstanbul", "\u0130stanbul")]
+    [InlineData("\u0130stanbul", "istanbul")]
     public void TextNormalizes(string original, string expected) => Assert.Equal(expected, Normalizer.Normalize(original).Text);
 
     [Fact]
@@ -63,6 +63,7 @@ public sealed class NormalizerTests
     [InlineData("smørrebrød", "smorrebrod")]
     [InlineData("łódź", "lodz")]
     [InlineData("encyclopædia", "encyclopaedia")]
+    [InlineData("\u0131spanak", "ispanak")]
     [InlineData("đak œuvre þorn", "dak oeuvre thorn")]
     public void KeysFoldAccentsAndLetters(string normalized, string expected) => Assert.Equal(expected, Normalizer.FoldKey(normalized));
 }
