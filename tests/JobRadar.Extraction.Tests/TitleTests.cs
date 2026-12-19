@@ -30,6 +30,9 @@ public sealed class TitleTests
     [InlineData("Senior Engineer II", "senior", Confidence.High, "Senior")]
     [InlineData("Junior Developer IV", "junior", Confidence.High, "Junior")]
     [InlineData("Développeur Sénior", "senior", Confidence.High, "Sénior")]
+    [InlineData("Senior Product Manager", "senior", Confidence.High, "Senior")]
+    [InlineData("Manager, Engineering", "manager", Confidence.Low, "Manager")]
+    [InlineData("Senior Tech Lead", "senior", Confidence.High, "Senior")]
     public void SeniorityIsFound(string title, string level, Confidence confidence, string words) =>
         Assert.Equal(new SeniorityMatch(level, confidence, words), Seniority.Detect(title));
 
@@ -43,6 +46,7 @@ public sealed class TitleTests
     [InlineData("Senior Engineer II", "senior engineer ii", "engineer")]
     [InlineData("Team Lead, Platform", "lead platform", "platform")]
     [InlineData("Développeur Sénior", "developpeur senior", "developpeur")]
+    [InlineData("Lead", "lead", "lead")]
     public void KeysAreDerived(string title, string titleKey, string familyKey) =>
         Assert.Equal(new TitleKeys(titleKey, familyKey), TitleKeys.Derive(title));
 }

@@ -12,7 +12,8 @@ public static class Seniority
 
     /// <summary>
     /// Matches the pack's aliases as whole token sequences over the folded words, longest first at each position.
-    /// The highest-priority level wins; a ladder ("Engineer II") counts only when no alias matched.
+    /// The most confident match wins (high over medium over low), and the higher-priority level breaks ties, so
+    /// "Senior Product Manager" is senior; a ladder ("Engineer II") counts only when no alias matched.
     /// </summary>
     public static SeniorityMatch? Detect(string cleanedTitle, LanguagePack pack) => TitleWords.Read(cleanedTitle, pack).Seniority;
 }
@@ -78,7 +79,7 @@ internal sealed record TitleWords(IReadOnlyList<string> Words, IReadOnlyList<Ali
         }
 
         var ladder = words.Count > 0 && pack.Ladders.TryGetValue(words[^1], out var last) ? last : null;
-        var best = matches.MaxBy(m => pack.Priority(m.Alias.Level));
+        var best = matches.OrderBy(m => m.Alias.Confidence).ThenByDescending(m => pack.Priority(m.Alias.Level)).FirstOrDefault();
         var seniority = best is not null ? Found(best.Start, best.Length, best.Alias)
             : ladder is not null ? Found(words.Count - 1, 1, ladder) : null;
         return new(words, matches, ladder, seniority);
