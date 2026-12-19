@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.13.1/schemas/config.json",
+  "release-type": "simple",
+  "include-component-in-tag": false,
+  "include-v-in-tag": true,
+  "bump-minor-pre-major": true,
+  "draft": true,
+  "force-tag-creation": true,
+  "skip-changelog": true,
+  "pull-request-title-pattern": "chore(repo): release ${version}",
+  "packages": {
+    ".": {
+      "release-as": "0.1.0",
+      "extra-files": [
+        { "type": "generic", "path": "Directory.Build.props" }
+      ]
+    }
+  }
+}
