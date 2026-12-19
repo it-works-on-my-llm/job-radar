@@ -59,6 +59,18 @@ changes get merged.
   `main`.
 - Required checks: CI OK, PR title and CodeQL.
 
+## Releasing
+
+- release-please keeps a release PR open on a `release-please--`
+  branch. It bumps the version but leaves `CHANGELOG.md` alone.
+- Before merging it, write the `## [X.Y.Z]` section of
+  `CHANGELOG.md` on that branch. Your push also runs the required
+  checks, which don't start on a PR the workflow opened, and the
+  changelog check fails until the section exists.
+- Merging creates a draft release. The publish job waits for the
+  `release` environment's approval, then uploads the archives,
+  `SHA256SUMS` and attestations and publishes the draft.
+
 ## Code rules
 
 - Warnings are errors.

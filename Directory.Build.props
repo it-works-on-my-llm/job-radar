@@ -10,9 +10,10 @@
     <Deterministic>true</Deterministic>
   </PropertyGroup>
 
-  <!-- Development version until the release pipeline sets real versions. -->
+  <!-- Development version. Release PRs update VersionPrefix: release-please's generic updater rewrites the
+       version on its marked line. Release builds pass an empty VersionSuffix. -->
   <PropertyGroup>
-    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionPrefix>0.1.0</VersionPrefix> <!-- x-release-please-version -->
     <VersionSuffix>dev</VersionSuffix>
   </PropertyGroup>
 

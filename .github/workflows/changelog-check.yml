@@ -1,0 +1,37 @@
+name: Changelog check
+
+# A release PR (a release-please-- branch) must have a CHANGELOG.md section for its version, written by
+# hand before it merges: release-please's own changelog is off.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  changelog:
+    if: startsWith(github.head_ref, 'release-please--')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check CHANGELOG.md has the release's section
+        run: |
+          version=$(jq -r '."."' .release-please-manifest.json)
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::.release-please-manifest.json has no X.Y.Z version for '.': '$version'."
+            exit 1
+          fi
+          if ! grep -qF "## [$version]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$version]' section. Write it on this branch before merging."
+            exit 1
+          fi
+          echo "CHANGELOG.md has a section for $version."
