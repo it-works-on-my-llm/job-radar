@@ -7,15 +7,20 @@ namespace JobRadar.Sources;
 /// <summary>
 /// Stores a saved run's postings; <see cref="OnRunAsync"/> is <see cref="SourceRunner"/>'s onRun. Each
 /// description is sanitized against its posting's URL, contacts stripped, and stored once by content hash.
+/// <paramref name="extract"/> turns a posting into its stored fields, given its source, the seen key's first
+/// sighting and the fetch time; the app passes the extraction project's PostingExtractor.Extract, so this layer
+/// doesn't depend on extraction. Without it, no fields are stored.
 /// </summary>
-public sealed class PostingIngest(PostingStore store, TimeProvider? time = null)
+public sealed class PostingIngest(
+    PostingStore store, TimeProvider? time = null, Func<SourceRow, MappedPosting, DateTimeOffset, DateTimeOffset, PostingFields?>? extract = null)
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     /// <summary>
     /// A run answered by 304 lists nothing, so it closes nothing and only marks the board's open postings
     /// as seen today. Any other run is ingested; only a complete one closes postings it no longer lists.
-    /// The grace period is <see cref="PostingStore.DefaultGraceDays"/> until settings exist.
+    /// The grace period is <see cref="PostingStore.DefaultGraceDays"/> until settings exist. With an extractor, the
+    /// run's first sightings are read once; a key not seen before is first seen now.
     /// </summary>
     public async Task OnRunAsync(SourceRow source, ListRun run, CancellationToken cancellationToken)
     {
@@ -28,13 +33,17 @@ public sealed class PostingIngest(PostingStore store, TimeProvider? time = null)
             return;
         }
 
-        var incoming = run.Postings.Select(posting => Incoming(source, posting)).ToList();
+        var keys = run.Postings.Select(posting => SeenKey.Compute(source.DefinitionId, source.BoardKey, posting.SourceJobId)).ToList();
+        var firstSightings = extract is null ? null : store.FirstSightings(keys);
+        var incoming = run.Postings.Select((posting, i) => Incoming(keys[i], posting) with
+        {
+            Fields = extract?.Invoke(source, posting, firstSightings!.GetValueOrDefault(keys[i], now), now),
+        }).ToList();
         await store.IngestAsync(source.Id, incoming, run.Complete, now, PostingStore.DefaultGraceDays, cancellationToken).ConfigureAwait(false);
     }
 
-    private static IncomingPosting Incoming(SourceRow source, MappedPosting posting)
+    private static IncomingPosting Incoming(long key, MappedPosting posting)
     {
-        var key = SeenKey.Compute(source.DefinitionId, source.BoardKey, posting.SourceJobId);
         if (posting.Fields.TryGetValue(FieldTarget.DescriptionHtml, out var field) && field.Value is TextValue html
             && Uri.TryCreate(posting.ListingUrl, UriKind.Absolute, out var baseUrl)
             && HtmlSanitizer.Sanitize(html.Text, baseUrl).Document is { Blocks.Length: > 0 } document)
