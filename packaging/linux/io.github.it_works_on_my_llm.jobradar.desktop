@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Job Radar
+Comment=Find new job postings early
+Exec=JobRadar.App
+Icon=jobradar
+Categories=Office;Utility;
+Terminal=false
