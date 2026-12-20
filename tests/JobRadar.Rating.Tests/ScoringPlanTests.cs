@@ -55,7 +55,7 @@ public sealed class ScoringPlanTests
         Assert.Equal([new ConceptMatch("cafe", "cafe", TextField.Title, 0, 4)], Match("Café", TextField.Title, new Concept("cafe", ["cafe"])));
 
         // "ﬃ" is one character that normalizes to three, and "e" + U+0301 two that normalize to one.
-        var matches = Match("Oﬃce Café C#", TextField.Description, new Concept("cafe", ["cafe"]), new Concept("net", ["c#"]));
+        var matches = Match("O\uFB03ce Cafe\u0301 C#", TextField.Description, new Concept("cafe", ["cafe"]), new Concept("net", ["c#"]));
         Assert.Equal([new ConceptMatch("cafe", "cafe", TextField.Description, 5, 5), new ConceptMatch("net", "c#", TextField.Description, 11, 2)], matches);
     }
 
