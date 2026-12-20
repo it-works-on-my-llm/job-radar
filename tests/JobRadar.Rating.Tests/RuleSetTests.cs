@@ -28,9 +28,10 @@ public sealed class RuleSetTests
         """;
 
     [Fact]
-    public void ACompleteDocumentLoads()
+    public void ACompleteDocumentLoadsAndValidates()
     {
         var rules = RuleSet.Load(Bytes(Valid));
+        Assert.Empty(RuleSet.Validate(rules));
         Assert.Equal(["blocked", "no-crypto"], rules.Knockouts!.Select(k => k!.Id));
         Assert.Collection(
             rules.Factors!,
@@ -39,6 +40,42 @@ public sealed class RuleSetTests
             f => Assert.Equal(SalaryBound.Max, Assert.IsType<SalaryFactor>(f).Bound),
             f => Assert.Equal(DecayShape.Exp, Assert.IsType<DecayFunction>(Assert.IsType<AgeFactor>(f).Value).Shape),
             f => Assert.IsType<BooleanFunction>(Assert.IsType<CompanyListFactor>(f).Value));
+    }
+
+    public static TheoryData<string, string, string> Invalid => new()
+    {
+        { "/schemaVersion", "2", "/schemaVersion" },
+        { "/name", "null", "/name" },
+        { "/threshold", "101", "/threshold" },
+        { "/threshold", "-1", "/threshold" },
+        { "/factors/0/id", "\"blocked\"", "/factors/0/id" },
+        { "/factors/1/id", "\"skills\"", "/factors/1/id" },
+        { "/concepts/1/id", "\"backend\"", "/concepts/1/id" },
+        { "/factors/0/concepts/0", "\"nope\"", "/factors/0/concepts/0" },
+        { "/knockouts/1/concept", "\"nope\"", "/knockouts/1/concept" },
+        { "/factors", Repeat(65, i => $$"""{ "type": "age", "id": "f{{i}}", "maxPoints": 1, "value": { "fn": "decay", "shape": "linear", "origin": 0, "offset": 0, "scale": 1, "decay": 0.5 }, "missing": { "policy": "penalize" } }"""), "/factors" },
+        { "/knockouts", Repeat(33, i => $$"""{ "type": "companyList", "id": "k{{i}}", "companies": ["A"], "reason": "r" }"""), "/knockouts" },
+        { "/concepts", Repeat(201, i => $$"""{ "id": "c{{i}}", "terms": ["t"] }"""), "/concepts" },
+        { "/concepts/0/terms", Repeat(51, i => $"\"t{i}\""), "/concepts/0/terms" },
+        { "/concepts/0/terms/0", "\"one two three four five six seven eight nine\"", "/concepts/0/terms/0" },
+        { "/concepts/0/terms/0", "\" \"", "/concepts/0/terms/0" },
+        { "/concepts/0/terms", "[]", "/concepts/0/terms" },
+        { "/factors/4/maxPoints", "6", "/factors" },
+        { "/factors/4/maxPoints", "0", "/factors/4/maxPoints" },
+        { "/knockouts/1/fields", "[]", "/knockouts/1/fields" },
+        { "/knockouts/1/fields", """["title", "title"]""", "/knockouts/1/fields" },
+        { "/factors/0/fieldWeights/title", "-1", "/factors/0/fieldWeights/title" },
+        { "/factors/0/fieldWeights", """{ "title": 0, "description": 0 }""", "/factors/0/fieldWeights" },
+        { "/knockouts/0/companies", "[]", "/knockouts/0/companies" },
+        { "/factors/4/companies/0", "\" \"", "/factors/4/companies/0" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Invalid))]
+    public void EachRuleReportsItsLocation(string path, string json, string location)
+    {
+        var exception = Assert.Throws<InvalidDataException>(() => RuleSet.Load(Bytes(With(path, json))));
+        Assert.Contains($"{location}: ", exception.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -78,6 +115,8 @@ public sealed class RuleSetTests
             item[key] = value;
         }
     }
+
+    private static string Repeat(int count, Func<int, string> item) => $"[{string.Join(", ", Enumerable.Range(0, count).Select(item))}]";
 
     // The valid document with the member at a JSON Pointer replaced (or added) by a JSON value.
     private static string With(string path, string json)
