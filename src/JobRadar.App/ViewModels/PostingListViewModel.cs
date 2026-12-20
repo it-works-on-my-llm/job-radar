@@ -10,16 +10,20 @@ namespace JobRadar.App.ViewModels;
 /// <summary>A view's postings and the active rule set's Curated threshold, as one read.</summary>
 public sealed record PostingPage(IReadOnlyList<PostingListItem> Items, double Threshold);
 
+/// <summary>A posting's details, null when it's no longer stored, and the active rule set's Curated threshold.</summary>
+public sealed record DetailPage(PostingDetail? Detail, double Threshold);
+
 /// <summary>
-/// What the lists read and write. <see cref="Read"/> touches the database, so callers run it off the UI thread.
+/// What the lists and the detail pane read and write. <see cref="Read"/> and <see cref="ReadDetail"/> touch the
+/// database, so callers run them off the UI thread.
 /// </summary>
-public sealed record PostingData(Func<PostingView, PostingPage> Read, PostingStore Postings, PostingViewStore Views)
+public sealed record PostingData(Func<PostingView, PostingPage> Read, PostingStore Postings, PostingViewStore Views, Func<long, DetailPage> ReadDetail)
 {
     public static PostingData From(PostingViewStore views, PostingStore postings, ScoreStore scores)
     {
         ArgumentNullException.ThrowIfNull(views);
         ArgumentNullException.ThrowIfNull(scores);
-        return new(view => new(views.ListPostings(view), Threshold(scores)), postings, views);
+        return new(view => new(views.ListPostings(view), Threshold(scores)), postings, views, id => new(views.GetPostingDetail(id), Threshold(scores)));
     }
 
     // The active rule set's threshold; it's required, so a loaded rule set always has one.
