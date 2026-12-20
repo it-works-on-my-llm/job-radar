@@ -12,7 +12,7 @@ using JobRadar.Sources.Transforms;
 
 // Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening,
 // text normalization and tokenizing, the English language pack, title cleaning and keys, and
-// structured value mappings and fields, and rule-set loading under Native AOT.
+// structured value mappings and fields, and rule-set loading and validation under Native AOT.
 try
 {
     var definitions = BuiltInDefinitions.Load();
@@ -74,6 +74,7 @@ try
             "value": { "k": 2, "fn": "saturation" }, "missing": { "policy": "neutral" }, "type": "textConcepts" }] }
         """u8.ToArray());
     Check(rules is { Knockouts: [TextConceptKnockout { Fields: [TextField.Title] }], Factors: [TextConceptsFactor { Value: SaturationFunction { K: 2 } }] }, "rule set load");
+    Check(RuleSet.Validate(rules with { Threshold = 101 }) is ["/threshold: must be from 0 to 100."], "rule set validation");
     var newer = """{ "schemaVersion": 1, "factors": [{ "type": "age", "value": { "fn": "logistic" } }] }"""u8.ToArray();
     Check(Throws(() => RuleSet.Load(newer)).Contains("/factors/0/value/fn", StringComparison.Ordinal), "unknown value function");
 
