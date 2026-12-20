@@ -15,6 +15,12 @@ public sealed class App : Application
     /// <summary>True when another copy holds the instance lock: only the already-running notice is shown.</summary>
     internal bool AlreadyRunning { get; init; }
 
+    /// <summary>The services the main window starts when it opens; null in tests and the designer.</summary>
+    internal AppHost? Host { get; init; }
+
+    /// <summary>The data folder to use instead of the user's, as the smoke run does.</summary>
+    internal string? DataDirectory { get; init; }
+
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
     public override void OnFrameworkInitializationCompleted()
@@ -27,12 +33,18 @@ public sealed class App : Application
             }
             else
             {
-                var window = new MainWindow { DataContext = new MainWindowViewModel() };
+                var model = new MainWindowViewModel();
+                var window = new MainWindow { DataContext = model };
                 desktop.MainWindow = window;
-
-                if (desktop.Args is { } args && args.Contains(SmokeRun.Argument, StringComparer.Ordinal))
+                if (Host is { } host)
                 {
-                    SmokeRun.Attach(window, desktop);
+                    var folder = DataDirectory;
+                    window.Opened += (_, _) => _ = model.StartAsync(progress => host.StartAsync(folder, TimeProvider.System, progress));
+                }
+
+                if (Host is { } smokeHost && desktop.Args is { } args && args.Contains(SmokeRun.Argument, StringComparer.Ordinal))
+                {
+                    SmokeRun.Attach(window, desktop, model, smokeHost);
                 }
             }
         }
