@@ -110,7 +110,7 @@ public sealed class AppHost : IAsyncDisposable
             scheduler.Start();
             lock (_lock)
             {
-                _pruneTimer = time.CreateTimer(_ => LastPrune = PruneAsync(time), null, PruneInterval, Timeout.InfiniteTimeSpan);
+                _pruneTimer = time.CreateTimer(_ => StartPrune(time), null, PruneInterval, Timeout.InfiniteTimeSpan);
             }
         }
         catch
@@ -128,13 +128,16 @@ public sealed class AppHost : IAsyncDisposable
             return;
         }
 
+        // Under the lock a timer callback takes, so no prune can start after the last one is read here.
+        Task lastPrune;
         lock (_lock)
         {
             _pruneTimer?.Dispose();
             _pruneTimer = null;
+            lastPrune = LastPrune;
         }
 
-        await LastPrune.ConfigureAwait(false);
+        await lastPrune.ConfigureAwait(false);
         if (_scheduler is { } scheduler)
         {
             await scheduler.DisposeAsync().ConfigureAwait(false);
@@ -144,6 +147,19 @@ public sealed class AppHost : IAsyncDisposable
         if (Database is { } database)
         {
             await database.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    // The hourly timer's callback: starts a prune unless disposal has begun. Disposal sets its flag before taking this
+    // lock, so a prune either starts before disposal reads the last one or doesn't start at all.
+    private void StartPrune(TimeProvider time)
+    {
+        lock (_lock)
+        {
+            if (Volatile.Read(ref _disposed) == 0)
+            {
+                LastPrune = PruneAsync(time);
+            }
         }
     }
 
