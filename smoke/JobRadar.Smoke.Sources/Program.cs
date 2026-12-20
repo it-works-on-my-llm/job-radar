@@ -5,13 +5,14 @@ using JobRadar.Extraction.Packs;
 using JobRadar.Extraction.Structured;
 using JobRadar.Extraction.Text;
 using JobRadar.Extraction.Titles;
+using JobRadar.Rating;
 using JobRadar.Sources;
 using JobRadar.Sources.RichText;
 using JobRadar.Sources.Transforms;
 
 // Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening,
 // text normalization and tokenizing, the English language pack, title cleaning and keys, and
-// structured value mappings and fields under Native AOT.
+// structured value mappings and fields, and rule-set loading under Native AOT.
 try
 {
     var definitions = BuiltInDefinitions.Load();
@@ -65,6 +66,17 @@ try
     var extracted = PostingExtractor.Extract(source, posting, DateTimeOffset.UnixEpoch.AddYears(60), new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
     Check(extracted is { Company: "Acme", Department: "Engineering", ExtractorVersion: 1, Evidence.Length: > 0 } && extracted.EffectiveAt == extracted.PostedAt, "posting extractor");
 
+    // Discriminators after the other members, as AllowOutOfOrderMetadataProperties permits.
+    var rules = RuleSet.Load("""
+        { "schemaVersion": 1, "name": "Smoke", "threshold": 50, "concepts": [{ "id": "backend", "terms": ["backend", "c#"] }],
+          "knockouts": [{ "id": "k", "concept": "backend", "fields": ["title"], "reason": "r", "type": "textConcept" }],
+          "factors": [{ "id": "f", "maxPoints": 100, "concepts": ["backend"], "fieldWeights": { "title": 1 },
+            "value": { "k": 2, "fn": "saturation" }, "missing": { "policy": "neutral" }, "type": "textConcepts" }] }
+        """u8.ToArray());
+    Check(rules is { Knockouts: [TextConceptKnockout { Fields: [TextField.Title] }], Factors: [TextConceptsFactor { Value: SaturationFunction { K: 2 } }] }, "rule set load");
+    var newer = """{ "schemaVersion": 1, "factors": [{ "type": "age", "value": { "fn": "logistic" } }] }"""u8.ToArray();
+    Check(Throws(() => RuleSet.Load(newer)).Contains("/factors/0/value/fn", StringComparison.Ordinal), "unknown value function");
+
     Console.WriteLine("PASS: sources Native AOT smoke test");
     return 0;
 }
@@ -74,6 +86,19 @@ catch (Exception exception)
 {
     Console.Error.WriteLine($"FAIL: {exception.GetType().Name}: {exception.Message}");
     return 1;
+}
+
+static string Throws(Action action)
+{
+    try
+    {
+        action();
+        return "";
+    }
+    catch (InvalidDataException exception)
+    {
+        return exception.Message;
+    }
 }
 
 static void Check(bool ok, string what)
