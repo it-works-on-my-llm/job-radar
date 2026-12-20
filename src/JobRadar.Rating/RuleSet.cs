@@ -51,6 +51,7 @@ public static class RuleSet
             {
                 errors.Add($"{at}/{key}: is missing.");
             }
+            // Every type passed here carries [JsonPolymorphic], so its PolymorphismOptions are always set.
             else if (!info.PolymorphismOptions!.DerivedTypes.Any(d => (string?)d.TypeDiscriminator == kind.GetString()))
             {
                 errors.Add($"{at}/{key}: \"{kind.GetString()}\" isn't a {what} this version knows; the rule set needs a newer Job Radar.");
