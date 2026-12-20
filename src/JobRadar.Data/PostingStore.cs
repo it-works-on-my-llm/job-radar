@@ -106,11 +106,61 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                 : 0;
             if (score is not null && rescore.Count > 0 && ScoreStore.ActiveRuleSet(c) is { } rules)
             {
-                ScoreStore.SaveScores(c, rules.Version, score(rules, Candidates(c, sourceId, rescore), now));
+                var ids = JsonArray(rescore, (json, id) => json.WriteStringValue(id));
+                var postingIds = Db.Query(c, $"""
+                    SELECT id FROM posting WHERE source_id = {sourceId} AND source_job_id IN (SELECT value FROM json_each({ids})) ORDER BY id;
+                    """, r => r.GetInt64(0));
+                ScoreStore.SaveScores(c, rules.Version, score(rules, Candidates(c, postingIds), now));
             }
 
             return new IngestCounts(created, reposted, seen, closed, reopened);
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Scores every stored posting, open or closed, that has no score under the active rule set, as of
+    /// <paramref name="asOf"/>, and returns the number of scores written. Each batch is one writer transaction: it reads
+    /// the active rule set (with none, the run stops), takes up to <paramref name="batchSize"/> unscored postings after
+    /// the last id seen, in id order, scores them and saves the scores. The next batch starts after this batch's last
+    /// id, so a posting the scorer leaves out is passed over rather than read again. The run stops after a batch smaller
+    /// than <paramref name="batchSize"/>. Cancellation is checked between batches; committed batches stay.
+    /// </summary>
+    public async Task<int> ScoreUnscoredAsync(ScorePostings score, DateTimeOffset asOf, int batchSize = 1000, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(score);
+        ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
+        var (written, after) = (0, 0L);
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var from = after;
+            var (read, last, saved) = await writer.WriteAsync(c =>
+            {
+                if (ScoreStore.ActiveRuleSet(c) is not { } rules)
+                {
+                    return (0, from, 0);
+                }
+
+                var ids = Db.Query(c, $"""
+                    SELECT p.id FROM posting p
+                    WHERE p.id > {from} AND NOT EXISTS (SELECT 1 FROM posting_score s WHERE s.posting_id = p.id AND s.rule_set_version = {rules.Version})
+                    ORDER BY p.id LIMIT {batchSize};
+                    """, r => r.GetInt64(0));
+                if (ids.Count == 0)
+                {
+                    return (0, from, 0);
+                }
+
+                var scores = score(rules, Candidates(c, ids), asOf);
+                ScoreStore.SaveScores(c, rules.Version, scores);
+                return (ids.Count, ids[^1], scores.Count);
+            }, cancellationToken).ConfigureAwait(false);
+            (written, after) = (written + saved, last);
+            if (read < batchSize)
+            {
+                return written;
+            }
+        }
     }
 
     /// <summary>
@@ -227,15 +277,15 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
             """);
     }
 
-    /// <summary>The board's postings with these job ids, as scoring reads them.</summary>
-    private static List<ScoringCandidate> Candidates(SqliteConnection c, long sourceId, List<string> jobIds)
+    /// <summary>The postings with these ids, in id order, as scoring reads them.</summary>
+    private static List<ScoringCandidate> Candidates(SqliteConnection c, List<long> postingIds)
     {
-        var ids = JsonArray(jobIds, (json, id) => json.WriteStringValue(id));
+        var ids = JsonArray(postingIds, (json, id) => json.WriteNumberValue(id));
         return Db.Query(c, $"""
             SELECT p.id, coalesce(p.title_clean, p.title), d.data, p.company, p.workplace, p.salary_min_minor, p.salary_max_minor,
                    p.salary_currency, p.salary_period, p.effective_at
             FROM posting p LEFT JOIN description d ON d.hash = p.description_hash
-            WHERE p.source_id = {sourceId} AND p.source_job_id IN (SELECT value FROM json_each({ids})) ORDER BY p.id;
+            WHERE p.id IN (SELECT value FROM json_each({ids})) ORDER BY p.id;
             """, r => new ScoringCandidate(r.GetInt64(0), r.GetString(1), Blob(r, 2), Text(r, 3), Int(r, 4), Long(r, 5), Long(r, 6), Text(r, 7), Int(r, 8), Long(r, 9)));
     }
 
