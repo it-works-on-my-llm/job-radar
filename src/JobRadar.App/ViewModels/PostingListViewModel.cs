@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using JobRadar.Data;
 using JobRadar.Rating;
 
@@ -28,7 +29,9 @@ public sealed record PostingData(Func<PostingView, PostingPage> Read, PostingSto
 
 /// <summary>
 /// One view's list: loads off the UI thread, keeps the selection by posting id across reloads, and filters the loaded
-/// rows in memory. At most one load runs; reloads asked for meanwhile become one more load after it.
+/// rows in memory. At most one load runs; reloads asked for meanwhile become one more load after it. Saving,
+/// dismissing and marking seen write off the UI thread; saving and dismissing then reload, as they can move rows
+/// between lists, while marking seen only updates the row's state.
 /// </summary>
 public sealed partial class PostingListViewModel(PostingView view, PostingData data, TimeProvider time) : ObservableObject
 {
@@ -36,6 +39,11 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
     private Task _loading = Task.CompletedTask;
     private bool _again;
     private string _search = "";
+    private string _emptyMessage = "";
+    private readonly HashSet<long> _viewed = [];
+
+    /// <summary>Raised on the UI thread when a change couldn't be saved; the rows stay as they were.</summary>
+    public event EventHandler? WriteFailed;
 
     public PostingView View => view;
 
@@ -48,7 +56,7 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
     [ObservableProperty]
     public partial string Header { get; private set; } = "";
 
-    /// <summary>Shown instead of the list when the view has no postings; empty otherwise.</summary>
+    /// <summary>Shown instead of the list when the view has no postings or none match the search; empty otherwise.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsEmpty))]
     public partial string EmptyMessage { get; private set; } = "";
@@ -88,7 +96,7 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
                 var threshold = page.Threshold.ToString("0.##", CultureInfo.CurrentCulture);
                 var count = _loaded.Count == 1 ? "1 posting" : string.Create(CultureInfo.CurrentCulture, $"{_loaded.Count:N0} postings");
                 Header = view == PostingView.Curated ? $"{count} scoring {threshold} or more" : count;
-                EmptyMessage = _loaded.Count > 0 ? "" : view == PostingView.Curated ? $"Nothing scores {threshold} or more right now." : "No postings yet.";
+                _emptyMessage = _loaded.Count > 0 ? "" : view == PostingView.Curated ? $"Nothing scores {threshold} or more right now." : "No postings yet.";
             }
 #pragma warning disable CA1031 // A failed read keeps the rows already shown; the header says so.
             catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -107,6 +115,71 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
     {
         _search = search;
         Rows = string.IsNullOrWhiteSpace(search) ? _loaded : [.. _loaded.Where(row => row.Matches(search.Trim()))];
+        EmptyMessage = _loaded.Count > 0 && Rows.Count == 0 ? $"No postings match '{search.Trim()}'." : _emptyMessage;
         Selected = Rows.FirstOrDefault(row => row.Id == keep);
+    }
+
+    /// <summary>Saves the selected posting, or unsaves it if it's saved.</summary>
+    [RelayCommand]
+    private async Task ToggleSaveAsync()
+    {
+        if (Selected is { } row && await WriteAsync(() => data.Postings.SetPinnedAsync(row.Id, row.State != PostingState.Saved)))
+        {
+            await ReloadAsync();
+        }
+    }
+
+    /// <summary>Dismisses the selected posting, which leaves the list; the selection moves to the next row, or the previous at the end.</summary>
+    [RelayCommand]
+    private async Task DismissAsync()
+    {
+        if (Selected is not { } row || !await WriteAsync(() => data.Postings.SetDismissedAsync(row.Item.SeenKey, row.State != PostingState.Dismissed)))
+        {
+            return;
+        }
+
+        var at = Rows.Select(r => r.Id).ToList().IndexOf(row.Id);
+        if (Selected?.Id == row.Id && at >= 0)
+        {
+            Selected = at + 1 < Rows.Count ? Rows[at + 1] : at > 0 ? Rows[at - 1] : null;
+        }
+
+        await ReloadAsync();
+    }
+
+    // Selecting a posting marks it seen, once per posting for as long as the list lives.
+    partial void OnSelectedChanged(PostingRowViewModel? value)
+    {
+        if (value is not null && _viewed.Add(value.Id))
+        {
+            _ = MarkViewedAsync(value.Id);
+        }
+    }
+
+    // A reload may have replaced the row meanwhile, so the one updated is whichever is loaded for the posting now.
+    private async Task MarkViewedAsync(long id)
+    {
+        if (await WriteAsync(() => data.Views.MarkViewedAsync(id, time.GetUtcNow())) &&
+            _loaded.Find(row => row.Id == id) is { State: PostingState.New } row)
+        {
+            row.State = PostingState.Seen;
+        }
+    }
+
+    // Runs a write on the thread pool; a failure raises WriteFailed and leaves everything as it was.
+    private async Task<bool> WriteAsync(Func<Task> write)
+    {
+        try
+        {
+            await Task.Run(write);
+            return true;
+        }
+#pragma warning disable CA1031 // A failed write is reported in the status line, not thrown at the key press.
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+#pragma warning restore CA1031
+        {
+            WriteFailed?.Invoke(this, EventArgs.Empty);
+            return false;
+        }
     }
 }

@@ -1,8 +1,61 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace JobRadar.App.Views;
 
+/// <summary>
+/// Keys are command bindings in the XAML, except what moves focus, which is the view's job: Ctrl+F, Escape, and keeping
+/// focus in the list when a reload replaces its rows.
+/// </summary>
 public sealed partial class MainWindow : Window
 {
-    public MainWindow() => InitializeComponent();
+    private bool _listHasFocus;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+
+        // Focus moving anywhere else clears this; a reload taking away the focused row doesn't, as nothing gets focus.
+        GotFocus += (_, e) => _listHasFocus = e.Source is Visual source && (source == PostingList || PostingList.IsVisualAncestorOf(source));
+        PostingList.SelectionChanged += (_, _) => Dispatcher.UIThread.Post(() =>
+        {
+            if (_listHasFocus && !PostingList.IsKeyboardFocusWithin)
+            {
+                FocusList();
+            }
+        });
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        ArgumentNullException.ThrowIfNull(e);
+        if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
+        {
+            e.Handled = SearchBox.Focus(NavigationMethod.Tab);
+        }
+        else if (e.Key == Key.Escape && SearchBox.IsFocused)
+        {
+            e.Handled = FocusList();
+        }
+
+        base.OnKeyDown(e);
+    }
+
+    // Focuses the selected row, scrolled into view so it has a container, or the list itself when nothing is selected.
+    private bool FocusList()
+    {
+        if (PostingList.SelectedItem is { } item)
+        {
+            PostingList.ScrollIntoView(item);
+            if (PostingList.ContainerFromItem(item) is { } row)
+            {
+                return row.Focus(NavigationMethod.Tab);
+            }
+        }
+
+        return PostingList.Focus(NavigationMethod.Tab);
+    }
 }

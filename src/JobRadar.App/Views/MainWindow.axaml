@@ -7,6 +7,10 @@
         Icon="avares://JobRadar.App/Assets/jobradar-256.png"
         Width="900"
         Height="600">
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Ctrl+D1" Command="{Binding ShowAllCommand}" />
+    <KeyBinding Gesture="Ctrl+D2" Command="{Binding ShowCuratedCommand}" />
+  </Window.KeyBindings>
   <DockPanel Margin="16">
     <TextBlock x:Name="StatusText"
                DockPanel.Dock="Bottom"
@@ -30,7 +34,12 @@
       <ListBox x:Name="PostingList"
                ItemsSource="{Binding Current.Rows, FallbackValue={x:Null}}"
                SelectedItem="{Binding Current.Selected, FallbackValue={x:Null}}"
-               AutomationProperties.Name="Postings">
+               AutomationProperties.Name="Postings"
+               AutomationProperties.HelpText="S to save, D to dismiss">
+        <ListBox.KeyBindings>
+          <KeyBinding Gesture="S" Command="{Binding Current.ToggleSaveCommand, FallbackValue={x:Null}}" />
+          <KeyBinding Gesture="D" Command="{Binding Current.DismissCommand, FallbackValue={x:Null}}" />
+        </ListBox.KeyBindings>
         <ListBox.ItemsPanel>
           <ItemsPanelTemplate>
             <VirtualizingStackPanel />
