@@ -1,0 +1,22 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:JobRadar.App.ViewModels"
+        x:Class="JobRadar.App.Views.AlreadyRunningWindow"
+        x:DataType="vm:AlreadyRunningViewModel"
+        Title="{Binding Title}"
+        Icon="avares://JobRadar.App/Assets/jobradar-256.png"
+        SizeToContent="WidthAndHeight"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen">
+  <StackPanel Margin="24" Spacing="16" MinWidth="280">
+    <TextBlock x:Name="MessageText" Text="{Binding Message}" TextWrapping="Wrap" />
+    <Button x:Name="OkButton"
+            Content="OK"
+            AutomationProperties.Name="OK"
+            IsDefault="True"
+            HorizontalAlignment="Right"
+            MinWidth="80"
+            HorizontalContentAlignment="Center"
+            Command="{Binding OkCommand}" />
+  </StackPanel>
+</Window>

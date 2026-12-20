@@ -4,6 +4,8 @@ public sealed class AppPathsTests
 {
     private const string Home = "/home/zoë q";
 
+    private const string DataFolder = "/data/jobradar";
+
     [Fact]
     public void WindowsUsesLocalAppData() =>
         Assert.Equal(
@@ -35,7 +37,29 @@ public sealed class AppPathsTests
     public void AnOverrideWins() =>
         Assert.Equal("/tmp/some dir", AppPaths.DataDirectory("/tmp/some dir"));
 
+    [Fact]
+    public void LinuxRuntimeUsesAnAbsoluteXdgRuntimeDir() =>
+        Assert.Equal(
+            Path.Join("/run/user/1000", "jobradar"),
+            AppPaths.ResolveRuntimeDirectory(OsKind.Linux, Runtime("/run/user/1000"), DataFolder));
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("run/user/1000")]
+    public void LinuxRuntimeFallsBackToTheDataFolder(string? runtime) =>
+        Assert.Equal(DataFolder, AppPaths.ResolveRuntimeDirectory(OsKind.Linux, Runtime(runtime), DataFolder));
+
+    [Fact]
+    public void WindowsAndMacOSRuntimeIsTheDataFolder()
+    {
+        Assert.Equal(DataFolder, AppPaths.ResolveRuntimeDirectory(OsKind.Windows, Runtime("/run/user/1000"), DataFolder));
+        Assert.Equal(DataFolder, AppPaths.ResolveRuntimeDirectory(OsKind.MacOS, Runtime("/run/user/1000"), DataFolder));
+    }
+
     private static string? NoEnvironment(string name) => null;
+
+    private static Func<string, string?> Runtime(string? value) => name => name == "XDG_RUNTIME_DIR" ? value : null;
 
     private static Func<string, string?> Xdg(string? value) => name => name == "XDG_DATA_HOME" ? value : null;
 }

@@ -11,6 +11,8 @@ internal enum OsKind
 /// <summary>Where JobRadar keeps its data, per OS.</summary>
 public static class AppPaths
 {
+    private const UnixFileMode PrivateFolder = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+
     /// <summary>
     /// The data folder for this user: <paramref name="overridePath"/> if given (tests and a later
     /// --data-dir flag), otherwise the OS convention. There's deliberately no environment override.
@@ -22,11 +24,43 @@ public static class AppPaths
             return overridePath;
         }
 
-        var os = OperatingSystem.IsWindows() ? OsKind.Windows : OperatingSystem.IsMacOS() ? OsKind.MacOS : OsKind.Linux;
+        var os = CurrentOs;
         var home = Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } h
             ? h
             : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         return ResolveDataDirectory(os, Environment.GetEnvironmentVariable, home, Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+    }
+
+    /// <summary>
+    /// The folder for the instance lock, created with user-only permissions: on Linux $XDG_RUNTIME_DIR/jobradar when
+    /// XDG_RUNTIME_DIR is set and absolute, otherwise the data folder (<paramref name="dataDirectoryOverride"/> if given).
+    /// </summary>
+    public static string RuntimeDirectory(string? dataDirectoryOverride = null)
+    {
+        var folder = ResolveRuntimeDirectory(CurrentOs, Environment.GetEnvironmentVariable, DataDirectory(dataDirectoryOverride));
+        CreatePrivateFolder(folder);
+        return folder;
+    }
+
+    /// <summary>The runtime-folder rule as a pure function of its inputs, so every branch can be tested on any OS.</summary>
+    internal static string ResolveRuntimeDirectory(OsKind os, Func<string, string?> environment, string dataDirectory) =>
+        os == OsKind.Linux && environment("XDG_RUNTIME_DIR") is { } runtime && runtime.StartsWith('/') ? Path.Join(runtime, "jobradar") : dataDirectory;
+
+    /// <summary>Creates a folder readable only by the user, or tightens an existing one; on Windows the parent's ACL applies.</summary>
+    internal static void CreatePrivateFolder(string folder)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(folder);
+        }
+        else if (Directory.Exists(folder))
+        {
+            File.SetUnixFileMode(folder, PrivateFolder);
+        }
+        else
+        {
+            Directory.CreateDirectory(folder, PrivateFolder);
+        }
     }
 
     /// <summary>
@@ -46,6 +80,8 @@ public static class AppPaths
             : Path.Join(Required(home, "HOME"), ".local", "share", "jobradar"),
         _ => throw new ArgumentOutOfRangeException(nameof(os), os, null),
     };
+
+    private static OsKind CurrentOs => OperatingSystem.IsWindows() ? OsKind.Windows : OperatingSystem.IsMacOS() ? OsKind.MacOS : OsKind.Linux;
 
     private static string Required(string value, string name) =>
         string.IsNullOrEmpty(value) ? throw new InvalidOperationException($"Can't find the data folder: {name} is empty.") : value;
