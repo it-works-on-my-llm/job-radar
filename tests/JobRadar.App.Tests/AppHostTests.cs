@@ -1,0 +1,170 @@
+using System.Net;
+using System.Security.Cryptography;
+using System.Text;
+using JobRadar.Data;
+using JobRadar.Sources.Http;
+using JobRadar.Sources.Tests;
+using Microsoft.Data.Sqlite;
+
+namespace JobRadar.App.Tests;
+
+public sealed class AppHostTests : IDisposable
+{
+    private const string Jobs = "https://boards-api.greenhouse.io/v1/boards/example-co/jobs?content=true";
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("jobradar-host-tests-").FullName;
+    private readonly ManualTime _time = new();
+    private readonly StubHandler _stub = new();
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    private string DbPath => Path.Join(_folder, "jobradar.db");
+
+    public void Dispose()
+    {
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_folder, recursive: true);
+    }
+
+    [Fact]
+    public async Task StartingOnAnEmptyFolderInstallsTheStarterRulesAndStartsFetching()
+    {
+        var steps = new Steps();
+        await using var host = Host();
+
+        await host.StartAsync(_folder, _time, steps, Ct);
+
+        Assert.Equal(
+            ["Opening the database", "Installing the starter rules", "Scoring stored postings", "Pruning old postings", "Starting fetching"],
+            steps.Seen);
+        Assert.Equal("Starter", host.Scores?.GetActiveRuleSet()?.Name);
+        var scheduler = host.Scheduler;
+        Assert.NotNull(scheduler);
+        Assert.Throws<InvalidOperationException>(scheduler.Start);
+    }
+
+    [Fact]
+    public async Task AStoredUnscoredPostingIsScoredAtStart()
+    {
+        var (source, id) = await Before(async (sources, postings) =>
+        {
+            var board = await sources.AddSourceAsync("greenhouse", "example-co", null, Ct);
+            await postings.IngestAsync(board, [new(1, "1", "Widget Engineer", "https://jobs.example.com/1", null, null)], false, _time.GetUtcNow(), cancellationToken: Ct);
+            return (board, postings.ListBySource(board).Single().Id);
+        });
+        await using var host = Host();
+
+        await host.StartAsync(_folder, _time, null, Ct);
+
+        var rules = host.Scores?.GetActiveRuleSet();
+        Assert.NotNull(rules);
+        Assert.NotNull(host.Scores?.GetScore(id, rules.Version));
+        Assert.Equal(0, host.SkippedPostings);
+        Assert.Single(host.Postings?.ListBySource(source) ?? []);
+    }
+
+    [Fact]
+    public async Task ARunIngestsScoredPostingsWithFieldsAndRaisesPostingsChanged()
+    {
+        var source = await Before(async (sources, _) =>
+        {
+            var board = await sources.AddSourceAsync("greenhouse", "example-co", null, Ct);
+            await sources.SetStarredAsync(board, true, Ct);
+            return board;
+        });
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "greenhouse-jobs.json"));
+        _stub.On(Jobs, _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(fixture, Encoding.UTF8, "application/json") });
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await using var host = Host();
+        host.PostingsChanged += (_, _) => changed.TrySetResult();
+
+        await host.StartAsync(_folder, _time, null, Ct);
+        await changed.Task.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        var stored = host.Postings?.ListBySource(source) ?? [];
+        Assert.NotEmpty(stored);
+        var version = host.Scores?.GetActiveRuleSet()?.Version ?? 0;
+        Assert.All(stored, p =>
+        {
+            Assert.NotNull(host.Postings?.FieldsOf(p.Id)?.Fields.TitleClean);
+            Assert.NotNull(host.Scores?.GetScore(p.Id, version));
+        });
+    }
+
+    [Fact]
+    public async Task PruningRunsHourlyAndAFailureDoesNotStopTheNextOne()
+    {
+        await using var host = Host();
+        await host.StartAsync(_folder, _time, null, Ct);
+        var postings = host.Postings;
+        var board = await (host.Sources?.AddSourceAsync("greenhouse", "example-co", null, Ct) ?? Task.FromResult(0L));
+        Assert.NotNull(postings);
+        await postings.IngestAsync(board, [new(1, "1", "Widget Engineer", "https://jobs.example.com/1", null, null)], false, _time.GetUtcNow().AddDays(-8), cancellationToken: Ct);
+        Execute("CREATE TRIGGER no_prune BEFORE DELETE ON posting BEGIN SELECT RAISE(ABORT, 'no'); END;");
+
+        _time.Advance(AppHost.PruneInterval);
+        await host.LastPrune;
+        Assert.Equal((1, 1), (host.PruneFailures, postings.ListBySource(board).Count));
+
+        Execute("DROP TRIGGER no_prune;");
+        _time.Advance(AppHost.PruneInterval);
+        await host.LastPrune;
+        Assert.Equal((1, 0), (host.PruneFailures, postings.ListBySource(board).Count));
+    }
+
+    [Fact]
+    public async Task ATooNewSchemaThrowsAndLeavesTheFileUntouched()
+    {
+        await (await Task.Run(() => Database.Open(_folder))).DisposeAsync();
+        Execute("PRAGMA user_version = 999;");
+        var before = SHA256.HashData(File.ReadAllBytes(DbPath));
+        var host = Host();
+
+        await Assert.ThrowsAsync<SchemaTooNewException>(() => host.StartAsync(_folder, _time, null, Ct));
+
+        Assert.Equal(before, SHA256.HashData(File.ReadAllBytes(DbPath)));
+        await host.DisposeAsync();
+        await host.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task AFailedStartShutsDownWhatItOpenedAndDisposesTwice()
+    {
+        var host = Host();
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => host.StartAsync(_folder, _time, null, cancelled.Token));
+
+        Assert.NotNull(host.Database);
+        Assert.Null(host.Scheduler);
+        await host.DisposeAsync();
+        await host.DisposeAsync();
+        await using var again = Host();
+        await again.StartAsync(_folder, _time, null, Ct);
+    }
+
+    private AppHost Host() => new(_ => new HttpFetcher(_stub));
+
+    private async Task<T> Before<T>(Func<SourceStore, PostingStore, Task<T>> seed)
+    {
+        await using var database = Database.Open(_folder);
+        return await seed(new SourceStore(database.Writer, database.Reader), new PostingStore(database.Writer, database.Reader));
+    }
+
+    private void Execute(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={DbPath};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    private sealed class Steps : IProgress<string>
+    {
+        public List<string> Seen { get; } = [];
+
+        public void Report(string value) => Seen.Add(value);
+    }
+}

@@ -18,5 +18,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="JobRadar.Sources.Tests" />
+    <!-- The app host's tests build the fetcher on a stub handler, so they never reach the network. -->
+    <InternalsVisibleTo Include="JobRadar.App.Tests" />
   </ItemGroup>
 </Project>

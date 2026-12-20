@@ -14,6 +14,13 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The sources tests' offline seam: the stub handler, the manual clock and a board fixture. -->
+    <Compile Include="../JobRadar.Sources.Tests/StubHandler.cs" Link="Shared/StubHandler.cs" />
+    <Compile Include="../JobRadar.Sources.Tests/ManualTime.cs" Link="Shared/ManualTime.cs" />
+    <None Include="../JobRadar.Sources.Tests/Fixtures/greenhouse-jobs.json" Link="Fixtures/greenhouse-jobs.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/JobRadar.App/JobRadar.App.csproj" />
   </ItemGroup>
 </Project>

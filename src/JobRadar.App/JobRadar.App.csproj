@@ -30,5 +30,8 @@
   <ItemGroup>
     <ProjectReference Include="../JobRadar.Core/JobRadar.Core.csproj" />
     <ProjectReference Include="../JobRadar.Data/JobRadar.Data.csproj" />
+    <ProjectReference Include="../JobRadar.Sources/JobRadar.Sources.csproj" />
+    <ProjectReference Include="../JobRadar.Extraction/JobRadar.Extraction.csproj" />
+    <ProjectReference Include="../JobRadar.Rating/JobRadar.Rating.csproj" />
   </ItemGroup>
 </Project>
