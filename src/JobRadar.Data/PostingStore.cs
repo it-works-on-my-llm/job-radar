@@ -42,7 +42,7 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
     /// Ingests one board's run in a single immediate transaction. A key unseen before is new. One last seen
     /// within <paramref name="graceDays"/> days is the same posting: its last-seen values move at most once a
     /// day, changed fields are updated, and a closed posting reopens. A longer gap is a repost: the posting is
-    /// reset with reposted set, and the key keeps its first-seen day and dismissal. Only a complete run closes
+    /// reset with reposted set and viewed_at cleared, and the key keeps its first-seen day and dismissal. Only a complete run closes
     /// this board's open postings that it no longer lists. New and reposted postings store their fields; one seen
     /// again rewrites them only when their hash differs. A new key records its exact first-seen time. With
     /// <paramref name="score"/> and an active rule set, new, reposted and changed postings are then scored as of
@@ -212,8 +212,11 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
     }
 
     /// <summary>A posting's stored fields and their hash, or null when there's no such posting.</summary>
-    public StoredFields? FieldsOf(long postingId) =>
-        reader.Read(c => Db.Query(c, $"""
+    public StoredFields? FieldsOf(long postingId) => reader.Read(c => Fields(c, postingId));
+
+    /// <summary>A posting's stored fields as seen on <paramref name="c"/>, or null when there's no such posting.</summary>
+    internal static StoredFields? Fields(SqliteConnection c, long postingId) =>
+        Db.Query(c, $"""
             SELECT title_clean, title_key, title_family_key, seniority, seniority_confidence, company, department, locations,
                    workplace, employment_type, salary_min_minor, salary_max_minor, salary_currency, salary_period,
                    posted_at, effective_at, evidence, config_version, extractor_version, fields_hash
@@ -222,7 +225,7 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                 new PostingFields(
                     Text(r, 0), Text(r, 1), Text(r, 2), Text(r, 3), Int(r, 4), Text(r, 5), Text(r, 6), Text(r, 7), Int(r, 8), Int(r, 9),
                     Long(r, 10), Long(r, 11), Text(r, 12), Int(r, 13), Long(r, 14), Long(r, 15), Blob(r, 16), Text(r, 17), Int(r, 18)),
-                Blob(r, 19))).SingleOrDefault());
+                Blob(r, 19))).SingleOrDefault();
 
     /// <summary>
     /// The same posting listed again. A row pruned since is left out; otherwise last_seen_at moves only on a
@@ -251,7 +254,7 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
             ON CONFLICT (source_id, source_job_id) DO UPDATE SET
                 seen_key = excluded.seen_key, title = excluded.title, listing_url = excluded.listing_url,
                 description_hash = excluded.description_hash, first_seen_at = excluded.first_seen_at,
-                last_seen_at = excluded.last_seen_at, closed_at = NULL, reposted = excluded.reposted;
+                last_seen_at = excluded.last_seen_at, closed_at = NULL, reposted = excluded.reposted, viewed_at = NULL;
             """);
 
     /// <summary>

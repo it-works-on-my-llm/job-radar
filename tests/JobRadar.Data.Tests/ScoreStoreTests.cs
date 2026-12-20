@@ -50,7 +50,7 @@ public sealed class ScoreStoreTests : IAsyncDisposable
         Migrator.Migrate(old.Path, old.BackupsFolder, _t0.AddMinutes(1));
 
         using var upgraded = DbConnections.OpenWriter(old.Path);
-        Assert.Equal(5, Db.ScalarInt64(upgraded, $"PRAGMA user_version;"));
+        Assert.Equal(MigrationScript.LoadEmbedded().Count, Db.ScalarInt64(upgraded, $"PRAGMA user_version;"));
         Assert.Equal("Example Co", Db.ScalarString(upgraded, $"SELECT company FROM posting WHERE title = {"Widget Engineer"};"));
         Assert.Equal(5, Db.ScalarInt64(upgraded, $"""
             SELECT count(*) FROM sqlite_schema WHERE name IN ('rule_set_version', 'rule_set_version_one_active', 'rule_set_version_no_delete',
@@ -101,11 +101,11 @@ public sealed class ScoreStoreTests : IAsyncDisposable
     public async Task ScoresRoundTripAndUpsert()
     {
         var (version, posting) = await VersionAndPosting();
-        var score = new PostingScore(posting, 64.5, true, 57, _t0, [0x7B, 0x7D]);
+        var score = new PostingScore(posting, 64.5, true, false, 57, _t0, [0x7B, 0x7D]);
         await _scores.SaveScoresAsync(version, [score], Ct);
         Assert.Equivalent(score, _scores.GetScore(posting, version), strict: true);
 
-        var rescored = new PostingScore(posting, 12.25, false, 10, _t0.AddDays(1), [0x5B, 0x5D]);
+        var rescored = new PostingScore(posting, 12.25, false, true, 10, _t0.AddDays(1), [0x5B, 0x5D]);
         await _scores.SaveScoresAsync(version, [rescored], Ct);
         Assert.Equivalent(rescored, _scores.GetScore(posting, version), strict: true);
         Assert.Equal(1, _reader.Read(c => Db.ScalarInt64(c, $"SELECT count(*) FROM posting_score;")));
@@ -119,7 +119,7 @@ public sealed class ScoreStoreTests : IAsyncDisposable
 
         // The second score names no posting, so its foreign key fails after the first was written.
         await Assert.ThrowsAsync<SqliteException>(() => _scores.SaveScoresAsync(
-            version, [new PostingScore(posting, 50, true, 50, _t0, [0x7B, 0x7D]), new PostingScore(posting + 100, 50, true, 50, _t0, [0x7B, 0x7D])], Ct));
+            version, [new PostingScore(posting, 50, true, false, 50, _t0, [0x7B, 0x7D]), new PostingScore(posting + 100, 50, true, false, 50, _t0, [0x7B, 0x7D])], Ct));
         Assert.Null(_scores.GetScore(posting, version));
     }
 
@@ -127,7 +127,7 @@ public sealed class ScoreStoreTests : IAsyncDisposable
     public async Task PruningAPostingRemovesItsScores()
     {
         var (version, posting) = await VersionAndPosting();
-        await _scores.SaveScoresAsync(version, [new PostingScore(posting, 50, true, 50, _t0, [0x7B, 0x7D])], Ct);
+        await _scores.SaveScoresAsync(version, [new PostingScore(posting, 50, true, false, 50, _t0, [0x7B, 0x7D])], Ct);
 
         var pruned = await new Pruner(_writer).PruneAsync(_t0.AddDays(Pruner.DefaultWindowDays + 1), cancellationToken: Ct);
 
