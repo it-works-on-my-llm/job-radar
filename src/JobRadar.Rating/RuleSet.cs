@@ -41,7 +41,7 @@ public static class RuleSet
         }
 
         var errors = document is null ? ["The rule set is empty."] : Validate(document);
-        return errors.Count == 0 ? document! : throw new InvalidDataException($"The rule set isn't valid: {string.Join(" ", errors)}");
+        return document is { } loaded && errors.Count == 0 ? loaded : throw new InvalidDataException($"The rule set isn't valid: {string.Join(" ", errors)}");
     }
 
     /// <summary>Checks a rule set and reports every problem, each starting with its JSON Pointer: "/factors/2/maxPoints: ...".</summary>
@@ -192,9 +192,10 @@ public static class RuleSet
                             Add($"{at}/concepts", "must list at least one concept.");
                         }
 
-                        for (var j = 0; j < (text.Concepts?.Count ?? 0); j++)
+                        var named = text.Concepts ?? [];
+                        for (var j = 0; j < named.Count; j++)
                         {
-                            CheckConcept($"{at}/concepts/{j}", text.Concepts![j]);
+                            CheckConcept($"{at}/concepts/{j}", named[j]);
                         }
 
                         CheckWeights($"{at}/fieldWeights", text.FieldWeights, Add);
