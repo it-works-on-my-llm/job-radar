@@ -73,10 +73,10 @@ internal sealed class PostingSeed : IAsyncDisposable
 
     public async Task<long> Add(
         string title, DateTimeOffset at, double? score = null, bool curated = false, bool excluded = false, string company = "Example Co",
-        string? location = "Berlin", int workplace = 1, byte[]? explanation = null, string? url = null)
+        string? location = "Berlin", int workplace = 1, byte[]? explanation = null, string? url = null, byte[]? description = null)
     {
         var n = ++_jobs;
-        await Postings.IngestAsync(_source, [Incoming(n, title, at, company, location, workplace, url)], false, at);
+        await Postings.IngestAsync(_source, [Incoming(n, title, at, company, location, workplace, url, description)], false, at);
         var id = Postings.ListBySource(_source).Single(p => p.SourceJobId == n.ToString(CultureInfo.InvariantCulture)).Id;
         if (score is { } value)
         {
@@ -94,12 +94,13 @@ internal sealed class PostingSeed : IAsyncDisposable
         return Postings.IngestAsync(_source, [.. Enumerable.Range(first, count).Select(n => Incoming(n, $"Engineer {n}", at, "Example Co", "Berlin", 1))], false, at);
     }
 
-    private static IncomingPosting Incoming(int n, string title, DateTimeOffset at, string? company, string? location, int workplace, string? url = null)
+    private static IncomingPosting Incoming(int n, string title, DateTimeOffset at, string? company, string? location, int workplace, string? url = null, byte[]? description = null)
     {
         var job = n.ToString(CultureInfo.InvariantCulture);
         var locations = location is null ? null : new JsonArray(location).ToJsonString();
         var fields = new PostingFields(
             title, null, null, null, null, company, null, locations, workplace, null, null, null, null, null, null, at.ToUnixTimeSeconds(), null, null, null);
-        return new(n, job, title, url ?? $"https://jobs.example.com/{job}", null, null, fields);
+        var hash = description is null ? null : System.Security.Cryptography.SHA256.HashData(description)[..16];
+        return new(n, job, title, url ?? $"https://jobs.example.com/{job}", hash, description, fields);
     }
 }

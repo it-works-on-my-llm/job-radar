@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:JobRadar.App.ViewModels"
+        xmlns:views="using:JobRadar.App.Views"
         x:Class="JobRadar.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding Title}"
@@ -126,6 +127,10 @@
                 <Button x:Name="CancelOpenButton" Content="Cancel" Command="{Binding CancelOpenCommand}" />
               </StackPanel>
             </StackPanel>
+            <TextBlock x:Name="DescriptionMessage" Text="{Binding Content.DescriptionMessage, FallbackValue=''}" FontStyle="Italic"
+                       IsVisible="{Binding Content.DescriptionMessage, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+            <views:RichDocumentView x:Name="DescriptionView" Document="{Binding Content.Description, FallbackValue={x:Null}}"
+                                    OpenLink="{Binding RequestOpenCommand}" AutomationProperties.Name="Description" />
           </StackPanel>
         </StackPanel>
       </ScrollViewer>

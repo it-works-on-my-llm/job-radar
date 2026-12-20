@@ -2,6 +2,7 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using JobRadar.Rating;
+using JobRadar.Sources.RichText;
 
 namespace JobRadar.App.ViewModels;
 
@@ -16,6 +17,21 @@ public sealed record PostingDetailContent(
     string Title, string Facts, string ScoreLine, bool IsScored, IReadOnlyList<ScoreSegment> Segments, double ThresholdLeft, string BarName,
     IReadOnlyList<FactorLine> Factors, IReadOnlyList<string> Knockouts, string Verdict, Uri? Original)
 {
+    public const string NoDescription = "No description stored.";
+
+    /// <summary>The decoded description; null when none is stored or it can't be decoded.</summary>
+    public RichDocument? Description { get; init; }
+
+    /// <summary>Shown instead of the description when there isn't one to show; null otherwise.</summary>
+    public string? DescriptionMessage => Description is null ? NoDescription : null;
+
+    /// <summary>Only absolute http and https addresses are ever offered to open.</summary>
+    public static bool IsWeb(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        return uri.IsAbsoluteUri && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+    }
+
     /// <summary>The score bar's width; a segment is its points out of 100 of it.</summary>
     public const double BarWidth = 320;
 
@@ -29,8 +45,15 @@ public sealed record PostingDetailContent(
             return null;
         }
 
+        var description = detail.Description is { } stored && RichDocumentCodec.TryDecode(stored, out var document) ? document : null;
+        return Build(page, detail, item) with { Description = description };
+    }
+
+    private static PostingDetailContent Build(DetailPage page, JobRadar.Data.PostingDetail detail, JobRadar.Data.PostingListItem item)
+    {
+
         var facts = string.Join(", ", new[] { item.Company, item.FirstLocation, PostingRowViewModel.Workplace(item.Workplace) }.Where(s => !string.IsNullOrEmpty(s)));
-        var original = Uri.TryCreate(detail.ListingUrl, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? uri : null;
+        var original = Uri.TryCreate(detail.ListingUrl, UriKind.Absolute, out var uri) && IsWeb(uri) ? uri : null;
         if (detail.Score is not { } score)
         {
             return new(item.Title, facts, "Not scored yet.", false, [], 0, "", [], [], "", original);
@@ -158,7 +181,11 @@ public sealed partial class PostingDetailViewModel(Func<long, DetailPage> read, 
 
     /// <summary>Asks to open the original listing; only http and https addresses are ever offered.</summary>
     [RelayCommand]
-    private void OpenOriginal() => PendingOpen = Content?.Original;
+    private void OpenOriginal() => RequestOpen(Content?.Original);
+
+    /// <summary>Asks to open a link from the description, shown first like the original; non-web addresses are ignored.</summary>
+    [RelayCommand]
+    private void RequestOpen(Uri? uri) => PendingOpen = uri is not null && PostingDetailContent.IsWeb(uri) ? uri : null;
 
     [RelayCommand]
     private Task ConfirmOpen()
