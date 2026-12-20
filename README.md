@@ -2,7 +2,7 @@
 
 A fast, private desktop app that finds new job postings early and shows only the ones worth applying to.
 
-Status: early development. There's nothing to download yet.
+Status: early development. There's nothing to download yet; downloads start with the first release.
 
 ## What it does
 
@@ -11,6 +11,10 @@ Status: early development. There's nothing to download yet.
 - Runs only while it's open. Nothing keeps going in the background.
 - Has no telemetry. Your data stays on your computer.
 - Works on Windows, macOS and Linux.
+
+## Install
+
+See [Installing Job Radar](docs/install.md): which file to download for your computer, what to do about the warnings Windows and macOS show for an unsigned app, where your data is kept, and how to check a download.
 
 ## Roadmap
 

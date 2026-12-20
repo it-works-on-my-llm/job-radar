@@ -61,15 +61,30 @@ changes get merged.
 
 ## Releasing
 
-- release-please keeps a release PR open on a `release-please--`
-  branch. It bumps the version but leaves `CHANGELOG.md` alone.
-- Before merging it, write the `## [X.Y.Z]` section of
-  `CHANGELOG.md` on that branch. Your push also runs the required
-  checks, which don't start on a PR the workflow opened, and the
-  changelog check fails until the section exists.
-- Merging creates a draft release. The publish job waits for the
-  `release` environment's approval, then uploads the archives,
-  `SHA256SUMS` and attestations and publishes the draft.
+release-please keeps a release PR open on a `release-please--`
+branch. It bumps the version but leaves `CHANGELOG.md` alone. It only
+rewrites the PR when the version or the release notes change, so the
+branch can fall behind `main`.
+
+1. Update the release PR from `main` before anything else:
+   `gh pr update-branch <number>`.
+2. Write the `## [X.Y.Z]` section of `CHANGELOG.md` on that branch.
+   Your push also runs the required checks, which don't start on a PR
+   the workflow opened, and the changelog check fails until the
+   section exists.
+3. Merge the release PR. Merging creates a draft release, and the
+   build job makes the downloads.
+4. When the publish job waits for the `release` environment's
+   approval, edit the draft release's notes on GitHub into plain notes
+   for people who aren't developers:
+   - a short summary;
+   - highlights;
+   - fixes;
+   - breaking changes, with the steps to upgrade;
+   - known issues;
+   - thanks.
+5. Approve the publish job. It uploads the downloads, `SHA256SUMS`
+   and attestations, and publishes the draft.
 
 ## Code rules
 
@@ -88,7 +103,10 @@ changes get merged.
   and transitive tree. Make sure there's no paid EULA and no telemetry.
 - Add the owner to the `owners` list under `trustedSigners` in
   `nuget.config`, in the same PR. Restore fails for unlisted owners.
-- If the package ships in the app, add it to `THIRD-PARTY-NOTICES.md`.
+- If the package ships in the app, check that its license shows up in the
+  generated `THIRD-PARTY-NOTICES.txt` (see `packaging/notices/`). If it
+  brings native code, add that code's notices to
+  `packaging/notices/native.txt`.
 - List the package, its version and why it's needed in the PR.
 
 ## SDK bumps
