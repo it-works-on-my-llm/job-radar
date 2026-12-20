@@ -100,9 +100,11 @@ public sealed class PostingListViewModelTests : IAsyncLifetime
 
         Assert.Equal([added, kept], list.Rows.Select(r => r.Id).Take(2));
         Assert.Equal(kept, list.Selected?.Id);
+        // Selecting a posting also marks it seen, which reloads again; every read is off the UI thread.
         lock (onUiThread)
         {
-            Assert.Equal([false, false], onUiThread);
+            Assert.NotEmpty(onUiThread);
+            Assert.DoesNotContain(true, onUiThread);
         }
     }
 

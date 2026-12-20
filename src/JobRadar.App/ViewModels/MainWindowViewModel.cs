@@ -1,5 +1,6 @@
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using JobRadar.Core;
 using JobRadar.Data;
 
@@ -10,6 +11,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public const string ReadyStatus = "Ready";
 
     public const string TooNewStatus = "This data was saved by a newer version of Job Radar. Install the newer version to open it.";
+
+    public const string WriteFailedStatus = "Couldn't save that change.";
 
     private readonly TimeProvider _time;
     private PostingListViewModel? _all;
@@ -79,6 +82,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(data);
         (_all, _curated) = (new(PostingView.All, data, _time), new(PostingView.Curated, data, _time));
+        _all.WriteFailed += OnWriteFailed;
+        _curated.WriteFailed += OnWriteFailed;
         Current = CurrentView == PostingView.All ? _all : _curated;
         return Current.ReloadAsync();
     }
@@ -100,7 +105,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
         return list.ReloadAsync();
     }
 
+    [RelayCommand]
+    private Task ShowAll() => SwitchTo(PostingView.All);
+
+    [RelayCommand]
+    private Task ShowCurated() => SwitchTo(PostingView.Curated);
+
     partial void OnSearchChanged(string value) => Current?.Filter(value);
+
+    private void OnWriteFailed(object? sender, EventArgs e) => Status = WriteFailedStatus;
 
     // A radio button reports both the one checked and the one unchecked; only the checked one switches.
     private void Choose(bool chosen, PostingView view)

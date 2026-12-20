@@ -52,6 +52,16 @@ internal sealed class PostingSeed : IAsyncDisposable
         Directory.Delete(_folder, recursive: true);
     }
 
+    /// <summary>Runs SQL against the database file on a connection of its own, as something outside the app would.</summary>
+    public async Task ExecuteAsync(string sql)
+    {
+        await using var connection = new SqliteConnection($"Data Source={Path.Join(_folder, "jobradar.db")}");
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        await command.ExecuteNonQueryAsync();
+    }
+
     /// <summary>Adds the starter rules with another threshold as a new version and makes it active.</summary>
     public async Task ActivateThresholdAsync(double threshold)
     {
