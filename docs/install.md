@@ -39,9 +39,10 @@ To find out which processor you have:
 Job Radar isn't signed with a code-signing certificate yet, so Windows may warn you before it
 runs. Only go ahead if you downloaded the file from this project's Releases page.
 
-- **Microsoft Defender SmartScreen** may show a warning titled **"Windows protected your PC"**. To
-  continue, choose **Run anyway**. Your organization's policy can prevent this. (Source:
-  [Microsoft, SmartScreen reputation for apps](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation).)
+- **Microsoft Defender SmartScreen** may show a warning titled **"Windows protected your PC"**.
+  Click **More info**, then **Run anyway**. Your organization's policy can prevent this. (Sources:
+  [Microsoft, SmartScreen reputation for apps](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)
+  and [Carleton College help desk, Windows SmartScreen](https://stolafcarleton.teamdynamix.com/TDClient/2092/Carleton/KB/Article/136384/Troubleshooting-Windows-Smart-Screen-Protection).)
 - **Smart App Control**, if it's turned on, blocks unsigned apps. There's no way to allow a single
   app. The only way to run Job Radar is to turn Smart App Control off in the Windows Security app.
   Recent Windows updates let you turn it back on later without reinstalling Windows. (Source:
