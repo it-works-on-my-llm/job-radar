@@ -129,7 +129,7 @@ public sealed class ScorerTests
         Assert.Equal((true, 0.0), (Score(Rules(threshold: 64.5), _full).Curated, Score(Rules(threshold: 64.5), _full).Gap));
         var below = Score(Rules(threshold: 64.51), _full);
         Assert.False(below.Curated);
-        Assert.Equal(0.01, below.Gap, 1e-9);
+        Assert.Equal(0.01, below.Gap);
     }
 
     [Fact]

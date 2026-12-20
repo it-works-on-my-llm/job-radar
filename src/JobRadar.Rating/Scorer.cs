@@ -85,7 +85,7 @@ public static class Scorer
         var excluded = knockouts.Count > 0;
         var score = excluded ? 0 : Math.Round(Math.Clamp(factors.Sum(f => f.Points), 0, 100), 2, MidpointRounding.AwayFromZero);
         var reasons = factors.Where(f => f.Lost > 0).OrderByDescending(f => f.Lost).Take(MaxReasons).Select(f => f.Id).ToList();
-        return new(score, excluded, !excluded && score >= plan.Threshold, Math.Max(0, plan.Threshold - score), knockouts, factors, reasons);
+        return new(score, excluded, !excluded && score >= plan.Threshold, Math.Round(Math.Max(0, plan.Threshold - score), 2, MidpointRounding.AwayFromZero), knockouts, factors, reasons);
     }
 
     // The factor's value, or null when the posting lacks its input, and what it read. Compiled plans pair each factor with
