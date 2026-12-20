@@ -7,4 +7,8 @@
   <ItemGroup>
     <ProjectReference Include="../JobRadar.Extraction/JobRadar.Extraction.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Defaults/default-rules.json" LogicalName="JobRadar.Rating.Defaults.default-rules.json" />
+  </ItemGroup>
 </Project>

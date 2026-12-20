@@ -30,6 +30,23 @@ public sealed class ScoreStore(WriterService writer, DatabaseReader reader)
     }
 
     /// <summary>
+    /// Adds a rule set as the active version only if no version exists at all, active or not, in one statement so two
+    /// callers can't both add one. Returns the new version, or null when there already was one.
+    /// </summary>
+    public Task<long?> AddFirstRuleSetVersionAsync(string name, string document, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(document);
+        var at = now.ToUnixTimeSeconds();
+        return writer.WriteAsync(
+            c => Db.ScalarInt64(c, $"""
+                INSERT INTO rule_set_version (name, document, created_at, active)
+                SELECT {name}, {document}, {at}, 1 WHERE NOT EXISTS (SELECT 1 FROM rule_set_version) RETURNING version;
+                """),
+            cancellationToken);
+    }
+
+    /// <summary>
     /// Makes <paramref name="version"/> the active rule set: one transaction clears the old active flag and sets the
     /// new one, so readers see one active version or the other. An unknown version changes nothing and throws.
     /// </summary>

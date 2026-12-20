@@ -15,4 +15,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/JobRadar.Rating/JobRadar.Rating.csproj" />
   </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Golden/*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
