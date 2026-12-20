@@ -1,12 +1,26 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using JobRadar.Rating;
 
 namespace JobRadar.App.ViewModels;
 
+/// <summary>One factor's slice of the score bar: its points out of 100 as a width in the bar.</summary>
+public sealed record ScoreSegment(string Factor, double Points, double Width);
+
+/// <summary>A factor's line under the bar: its name, points out of its maximum, and what it found in words.</summary>
+public sealed record FactorLine(string Name, string Points, string Evidence);
+
 /// <summary>What the detail pane shows for one posting, built off the UI thread.</summary>
-public sealed record PostingDetailContent(string Title, string Facts, string ScoreLine, Uri? Original)
+public sealed record PostingDetailContent(
+    string Title, string Facts, string ScoreLine, bool IsScored, IReadOnlyList<ScoreSegment> Segments, double ThresholdLeft, string BarName,
+    IReadOnlyList<FactorLine> Factors, IReadOnlyList<string> Knockouts, string Verdict, Uri? Original)
 {
+    /// <summary>The score bar's width; a segment is its points out of 100 of it.</summary>
+    public const double BarWidth = 320;
+
+    private static CultureInfo Culture => CultureInfo.CurrentCulture;
+
     public static PostingDetailContent? From(DetailPage page)
     {
         ArgumentNullException.ThrowIfNull(page);
@@ -17,8 +31,61 @@ public sealed record PostingDetailContent(string Title, string Facts, string Sco
 
         var facts = string.Join(", ", new[] { item.Company, item.FirstLocation, PostingRowViewModel.Workplace(item.Workplace) }.Where(s => !string.IsNullOrEmpty(s)));
         var original = Uri.TryCreate(detail.ListingUrl, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp) ? uri : null;
-        var line = detail.Score is { } score ? string.Create(CultureInfo.CurrentCulture, $"Score {Math.Floor(score.Score):0}") : "Not scored yet.";
-        return new(item.Title, facts, line, original);
+        if (detail.Score is not { } score)
+        {
+            return new(item.Title, facts, "Not scored yet.", false, [], 0, "", [], [], "", original);
+        }
+
+        var line = string.Create(Culture, $"Score {Math.Floor(score.Score):0}");
+        ScoreResult result;
+        try
+        {
+            result = ScoreExplanation.Decode(score.Explanation);
+        }
+        catch (InvalidDataException)
+        {
+            return new(item.Title, facts, line, false, [], 0, "", [], [], "Couldn't read how this score was worked out.", original);
+        }
+
+        var segments = result.Factors.Where(f => f.Points > 0).Select(f => new ScoreSegment(f.Id, f.Points, f.Points / 100 * BarWidth)).ToList();
+        var barName = string.Join(", ", segments.Select(s => string.Create(Culture, $"{s.Factor} {s.Points:0.#} points")))
+            + string.Create(Culture, $"; Curated at {page.Threshold:0.#}");
+        var factors = result.Factors.Select(f => new FactorLine(f.Id, string.Create(Culture, $"{f.Points:0.#} of {f.Max:0.#} points"), f.Missing ? "missing" : Words(f.Evidence))).ToList();
+        var knockouts = result.Knockouts.Select(k => $"Knock-out {k.Id}: {Words(k.Evidence)}").ToList();
+        var verdict = result.Excluded ? "Excluded by a knock-out" : result.Curated ? "Curated" : string.Create(Culture, $"{result.Gap:0.#} points below Curated");
+        return new(item.Title, facts, line, true, segments, Math.Clamp(page.Threshold, 0, 100) / 100 * BarWidth, "Score bar: " + barName, factors, knockouts, verdict, original);
+    }
+
+    // What a factor or knock-out read, in words: whichever evidence it has.
+    private static string Words(Evidence evidence)
+    {
+        var parts = new List<string>();
+        if (evidence.Matches.Count > 0)
+        {
+            parts.Add("matched " + string.Join(", ", evidence.Matches.Select(m => $"{m.Term} ({m.Field.ToString().ToLowerInvariant()})").Distinct(StringComparer.Ordinal)));
+        }
+
+        if (evidence.Workplace is { } workplace)
+        {
+            parts.Add("work mode " + (workplace == "onsite" ? "on-site" : workplace));
+        }
+
+        if (evidence.AnnualSalary is { } salary)
+        {
+            parts.Add(string.Create(Culture, $"salary {salary:N0} {evidence.Currency} a year").Replace("  ", " ", StringComparison.Ordinal));
+        }
+
+        if (evidence.Hours is { } hours)
+        {
+            parts.Add(string.Create(Culture, $"posted {hours:N0} {(Math.Round(hours) == 1 ? "hour" : "hours")} ago"));
+        }
+
+        if (evidence.Company is { } company)
+        {
+            parts.Add("company " + company);
+        }
+
+        return parts.Count == 0 ? "nothing found" : string.Join("; ", parts);
     }
 }
 
