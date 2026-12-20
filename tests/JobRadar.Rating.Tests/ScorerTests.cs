@@ -11,6 +11,11 @@ public sealed class ScorerTests
     private static readonly ScoringInput _full = new(
         "Senior C# Backend Engineer", "We build backend services in C#.", "ACME", "hybrid", 10_000_000, 14_000_000, "USD", "year", _asOf.AddHours(-72));
 
+    // For other test classes: the posting above and the time it's scored at.
+    internal static ScoringInput FullPosting => _full;
+
+    internal static DateTimeOffset AsOf => _asOf;
+
     private static readonly ScoringInput _empty = new("Engineer", "", null, null, null, null, null, null, null);
 
     [Fact]
@@ -158,7 +163,7 @@ public sealed class ScorerTests
 
     private static MissingPolicy Missing(MissingMode mode) => new(mode, null);
 
-    private static RuleSetDocument Rules(MissingMode mode = MissingMode.Neutral, SalaryBound bound = SalaryBound.Mid, double threshold = 60, double? workModeMissing = null) =>
+    internal static RuleSetDocument Rules(MissingMode mode = MissingMode.Neutral, SalaryBound bound = SalaryBound.Mid, double threshold = 60, double? workModeMissing = null) =>
         new(1, "Test", threshold,
             [new Concept("backend", ["backend", "c#"]), new Concept("crypto", ["blockchain"])],
             [

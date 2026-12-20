@@ -1,4 +1,5 @@
 using System.Text.Json;
+using JobRadar.Data;
 using JobRadar.Extraction;
 using JobRadar.Extraction.Dates;
 using JobRadar.Extraction.Packs;
@@ -9,10 +10,12 @@ using JobRadar.Rating;
 using JobRadar.Sources;
 using JobRadar.Sources.RichText;
 using JobRadar.Sources.Transforms;
+using Microsoft.Data.Sqlite;
 
 // Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening,
 // text normalization and tokenizing, the English language pack, title cleaning and keys, and
-// structured value mappings and fields, and rule-set loading, validation, compiling, matching and scoring under Native AOT.
+// structured value mappings and fields, and rule-set loading, validation, compiling, matching and scoring, and
+// migrations and score storage on a real database, under Native AOT.
 try
 {
     var definitions = BuiltInDefinitions.Load();
@@ -81,6 +84,31 @@ try
     var scored = Scorer.Score(plan, new("C# backend", "", null, null, null, null, null, null, null), DateTimeOffset.UnixEpoch);
     Check(scored is { Score: 0, Excluded: true, Curated: false, Gap: 50, Knockouts: [{ Id: "k", Evidence.Matches.Count: 2 }], Reasons: ["f"] }
         && scored.Factors is [{ Type: "textConcepts", Points: 50, Evidence.Matches.Count: 2 }], "scorer");
+
+    // Every migration on a fresh database, then one score saved and read back through the stores.
+    var folder = Directory.CreateTempSubdirectory("jobradar-smoke-");
+    try
+    {
+        var path = Path.Combine(folder.FullName, "smoke.db");
+        Migrator.Migrate(path, Path.Combine(folder.FullName, "backups"), DateTimeOffset.UnixEpoch);
+        await using var writer = new WriterService(path);
+        var reader = new DatabaseReader(path);
+        var (postings, scores) = (new PostingStore(writer, reader), new ScoreStore(writer, reader));
+        var board = await new SourceStore(writer, reader).AddSourceAsync("greenhouse", "example-co", null);
+        await postings.IngestAsync(board, [new(1, "1", "C# backend", "https://jobs.example.com/1", null, null)], false, DateTimeOffset.UnixEpoch);
+        var id = postings.ListBySource(board).Single().Id;
+        var version = await scores.AddRuleSetVersionAsync("Smoke", "{}", DateTimeOffset.UnixEpoch);
+        await scores.ActivateRuleSetVersionAsync(version);
+        await scores.SaveScoresAsync(version, [new(id, scored.Score, scored.Curated, ScoreExplanation.StaticPoints(scored), DateTimeOffset.UnixEpoch, ScoreExplanation.Encode(scored))]);
+        Check(scores.GetActiveRuleSet()?.Version == version && scores.GetScore(id, version) is { StaticPoints: 50 } back
+            && ScoreExplanation.Decode(back.Explanation) is { Excluded: true, Gap: 50, Knockouts: [{ Evidence.Matches: [{ Term: "c#", Start: 0, Length: 2 }, _] }] },
+            "score storage");
+    }
+    finally
+    {
+        SqliteConnection.ClearAllPools();
+        folder.Delete(recursive: true);
+    }
     var newer = """{ "schemaVersion": 1, "factors": [{ "type": "age", "value": { "fn": "logistic" } }] }"""u8.ToArray();
     Check(Throws(() => RuleSet.Load(newer)).Contains("/factors/0/value/fn", StringComparison.Ordinal), "unknown value function");
 
