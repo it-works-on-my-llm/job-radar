@@ -8,7 +8,7 @@ namespace JobRadar.Rating.Tests;
 public sealed class RuleSetTests
 {
     // Synthetic and complete: both knock-out types, all five factor types and all five value functions. 40+20+20+15+5 = 100.
-    private const string Valid = """
+    internal const string Valid = """
         { "schemaVersion": 1, "name": "Test rules", "threshold": 60,
           "concepts": [{ "id": "backend", "terms": ["backend", "server side", "c#"] }, { "id": "crypto", "terms": ["blockchain"] }],
           "knockouts": [
