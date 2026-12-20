@@ -39,7 +39,8 @@ public sealed class App : Application
                 if (Host is { } host)
                 {
                     var folder = DataDirectory;
-                    window.Opened += (_, _) => _ = model.StartAsync(progress => host.StartAsync(folder, TimeProvider.System, progress));
+                    window.Opened += (_, _) => _ = StartAndShowAsync(model, host, folder);
+                    host.PostingsChanged += (_, _) => model.OnPostingsChanged();
                 }
 
                 if (Host is { } smokeHost && desktop.Args is { } args && args.Contains(SmokeRun.Argument, StringComparer.Ordinal))
@@ -50,5 +51,15 @@ public sealed class App : Application
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    // Starts the host off the UI thread, then shows the stored postings once it's ready.
+    private static async Task StartAndShowAsync(MainWindowViewModel model, AppHost host, string? folder)
+    {
+        await model.StartAsync(progress => host.StartAsync(folder, TimeProvider.System, progress));
+        if (model.Status == MainWindowViewModel.ReadyStatus && host is { Views: { } views, Postings: { } postings, Scores: { } scores })
+        {
+            await model.ShowAsync(PostingData.From(views, postings, scores));
+        }
     }
 }

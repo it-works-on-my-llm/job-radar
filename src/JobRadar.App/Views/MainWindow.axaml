@@ -16,33 +16,49 @@
                AutomationProperties.Name="Status"
                AutomationProperties.LiveSetting="Polite" />
     <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">
-      <SelectableTextBlock x:Name="SummaryText" TextWrapping="Wrap">
-        <Run Text="{Binding Title}" FontWeight="Bold" />
-        <Run Text=" shows " />
-        <Run Text="{Binding Summary}" FontStyle="Italic" />
-        <Run Text=" " />
-        <Run Text="View posting"
-             Foreground="{DynamicResource HyperlinkButtonForeground}"
-             TextDecorations="Underline" />
-      </SelectableTextBlock>
-      <Button Content="Select first" Command="{Binding SelectFirstCommand}" />
+      <StackPanel x:Name="ViewSwitch" Orientation="Horizontal" Spacing="12" AutomationProperties.Name="View">
+        <RadioButton x:Name="AllButton" GroupName="View" Content="All" IsChecked="{Binding IsAllView}" />
+        <RadioButton x:Name="CuratedButton" GroupName="View" Content="Curated" IsChecked="{Binding IsCuratedView}" />
+      </StackPanel>
+      <TextBox x:Name="SearchBox" PlaceholderText="Search title, company or location" Text="{Binding Search}"
+               AutomationProperties.Name="Search postings" />
+      <TextBlock x:Name="HeaderText" Text="{Binding Current.Header, FallbackValue=''}" FontWeight="SemiBold" />
     </StackPanel>
-    <ListBox x:Name="PostingList"
-             ItemsSource="{Binding Postings}"
-             SelectedItem="{Binding SelectedPosting}">
-      <ListBox.ItemsPanel>
-        <ItemsPanelTemplate>
-          <VirtualizingStackPanel />
-        </ItemsPanelTemplate>
-      </ListBox.ItemsPanel>
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="vm:Posting">
-          <StackPanel>
-            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-            <TextBlock Text="{Binding Company}" />
-          </StackPanel>
-        </DataTemplate>
-      </ListBox.ItemTemplate>
-    </ListBox>
+    <Panel>
+      <TextBlock x:Name="EmptyText" Text="{Binding Current.EmptyMessage, FallbackValue=''}"
+                 IsVisible="{Binding Current.IsEmpty, FallbackValue=False}" TextWrapping="Wrap" />
+      <ListBox x:Name="PostingList"
+               ItemsSource="{Binding Current.Rows, FallbackValue={x:Null}}"
+               SelectedItem="{Binding Current.Selected, FallbackValue={x:Null}}"
+               AutomationProperties.Name="Postings">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel />
+          </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem" x:DataType="vm:PostingRowViewModel">
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          </Style>
+        </ListBox.Styles>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:PostingRowViewModel">
+            <Grid ColumnDefinitions="48,*,Auto" ColumnSpacing="12">
+              <TextBlock Text="{Binding ScoreText}" FontWeight="Bold" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1">
+                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Details}" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                <TextBlock Text="Excluded" IsVisible="{Binding Excluded}" FontStyle="Italic" />
+                <TextBlock Text="{Binding State}" />
+                <TextBlock Text="{Binding Age}" />
+              </StackPanel>
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Panel>
   </DockPanel>
 </Window>
