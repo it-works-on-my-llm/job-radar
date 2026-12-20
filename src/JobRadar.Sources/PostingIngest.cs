@@ -9,10 +9,13 @@ namespace JobRadar.Sources;
 /// description is sanitized against its posting's URL, contacts stripped, and stored once by content hash.
 /// <paramref name="extract"/> turns a posting into its stored fields, given its source, the seen key's first
 /// sighting and the fetch time; the app passes the extraction project's PostingExtractor.Extract, so this layer
-/// doesn't depend on extraction. Without it, no fields are stored.
+/// doesn't depend on extraction. Without it, no fields are stored. <paramref name="score"/> scores new and changed
+/// postings against the active rule set as of the fetch time; the app passes the rating project's IngestScorer.Score.
+/// Without it, or with no active rule set, nothing is scored.
 /// </summary>
 public sealed class PostingIngest(
-    PostingStore store, TimeProvider? time = null, Func<SourceRow, MappedPosting, DateTimeOffset, DateTimeOffset, PostingFields?>? extract = null)
+    PostingStore store, TimeProvider? time = null, Func<SourceRow, MappedPosting, DateTimeOffset, DateTimeOffset, PostingFields?>? extract = null,
+    ScorePostings? score = null)
 {
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
@@ -40,7 +43,7 @@ public sealed class PostingIngest(
             // firstSightings is set whenever extract is, and Invoke runs only when extract is set.
             Fields = extract?.Invoke(source, posting, firstSightings!.GetValueOrDefault(keys[i], now), now),
         }).ToList();
-        await store.IngestAsync(source.Id, incoming, run.Complete, now, PostingStore.DefaultGraceDays, cancellationToken).ConfigureAwait(false);
+        await store.IngestAsync(source.Id, incoming, run.Complete, now, PostingStore.DefaultGraceDays, score, cancellationToken).ConfigureAwait(false);
     }
 
     private static IncomingPosting Incoming(long key, MappedPosting posting)

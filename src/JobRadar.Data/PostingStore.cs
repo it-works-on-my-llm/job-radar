@@ -20,6 +20,18 @@ public sealed record PostingRow(
     long Id, long SourceId, long SeenKey, string SourceJobId, string Title, string ListingUrl, byte[]? DescriptionHash,
     DateTimeOffset FirstSeenAt, DateTimeOffset LastSeenAt, DateTimeOffset? ClosedAt, bool Reposted, bool Pinned, bool Dismissed);
 
+/// <summary>
+/// A stored posting as scoring reads it, just after ingest wrote it. Title is the clean title when there is one.
+/// DescriptionData is the stored description. Workplace and SalaryPeriod are the 0004 codes, salary amounts are
+/// minor units and EffectiveAt is UTC Unix seconds.
+/// </summary>
+public sealed record ScoringCandidate(
+    long PostingId, string Title, byte[]? DescriptionData, string? Company, int? Workplace, long? SalaryMinMinor, long? SalaryMaxMinor,
+    string? SalaryCurrency, int? SalaryPeriod, long? EffectiveAt);
+
+/// <summary>Scores postings against a rule set as of a time. A posting it can't score is left out of the result.</summary>
+public delegate IReadOnlyList<PostingScore> ScorePostings(RuleSetVersion rules, IReadOnlyList<ScoringCandidate> postings, DateTimeOffset asOf);
+
 /// <summary>Stores postings and remembers seen keys. Writes go through the writer, reads through the reader.</summary>
 public sealed class PostingStore(WriterService writer, DatabaseReader reader)
 {
@@ -32,11 +44,13 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
     /// day, changed fields are updated, and a closed posting reopens. A longer gap is a repost: the posting is
     /// reset with reposted set, and the key keeps its first-seen day and dismissal. Only a complete run closes
     /// this board's open postings that it no longer lists. New and reposted postings store their fields; one seen
-    /// again rewrites them only when their hash differs. A new key records its exact first-seen time.
+    /// again rewrites them only when their hash differs. A new key records its exact first-seen time. With
+    /// <paramref name="score"/> and an active rule set, new, reposted and changed postings are then scored as of
+    /// <paramref name="now"/> and their scores saved, in the same transaction.
     /// </summary>
     public Task<IngestCounts> IngestAsync(
         long sourceId, IReadOnlyList<IncomingPosting> postings, bool complete, DateTimeOffset now, int graceDays = DefaultGraceDays,
-        CancellationToken cancellationToken = default)
+        ScorePostings? score = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(postings);
         ArgumentOutOfRangeException.ThrowIfNegative(graceDays);
@@ -44,6 +58,7 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
         return writer.WriteAsync(c =>
         {
             int created = 0, reposted = 0, seen = 0, reopened = 0;
+            var rescore = new List<string>();
             foreach (var p in postings)
             {
                 if (p.DescriptionHash is { } hash)
@@ -58,13 +73,19 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                     Db.Execute(c, $"INSERT INTO seen (key, first_seen_day, last_seen_day, first_seen_at) VALUES ({p.SeenKey}, {today}, {today}, {at});");
                     Upsert(c, sourceId, p, at, reposted: false);
                     WriteFields(c, sourceId, p, always: true);
+                    rescore.Add(p.SourceJobId);
                     created++;
                 }
                 else if (today - lastSeenDay <= graceDays)
                 {
                     Db.Execute(c, $"UPDATE seen SET last_seen_day = {today} WHERE key = {p.SeenKey} AND last_seen_day < {today};");
-                    reopened += SeenAgain(c, sourceId, p, at, today);
-                    WriteFields(c, sourceId, p, always: false);
+                    var (reopen, changed) = SeenAgain(c, sourceId, p, at, today);
+                    reopened += reopen;
+                    if ((WriteFields(c, sourceId, p, always: false) | changed) > 0)
+                    {
+                        rescore.Add(p.SourceJobId);
+                    }
+
                     seen++;
                 }
                 else
@@ -72,6 +93,7 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                     Db.Execute(c, $"UPDATE seen SET last_seen_day = {today} WHERE key = {p.SeenKey};");
                     Upsert(c, sourceId, p, at, reposted: true);
                     WriteFields(c, sourceId, p, always: true);
+                    rescore.Add(p.SourceJobId);
                     reposted++;
                 }
             }
@@ -82,6 +104,11 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                     WHERE source_id = {sourceId} AND closed_at IS NULL AND source_job_id NOT IN (SELECT value FROM json_each({JsonArray(postings)}));
                     """)
                 : 0;
+            if (score is not null && rescore.Count > 0 && ScoreStore.ActiveRuleSet(c) is { } rules)
+            {
+                ScoreStore.SaveScores(c, rules.Version, score(rules, Candidates(c, sourceId, rescore), now));
+            }
+
             return new IngestCounts(created, reposted, seen, closed, reopened);
         }, cancellationToken);
     }
@@ -149,20 +176,21 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
 
     /// <summary>
     /// The same posting listed again. A row pruned since is left out; otherwise last_seen_at moves only on a
-    /// later day, fields are written only when they differ, and a closed row reopens. Returns 1 if it reopened.
+    /// later day, fields are written only when they differ, and a closed row reopens. Returns 1 if it reopened, and
+    /// 1 if its title, URL or description changed.
     /// </summary>
-    private static int SeenAgain(SqliteConnection c, long sourceId, IncomingPosting p, long at, long today)
+    private static (int Reopened, int Changed) SeenAgain(SqliteConnection c, long sourceId, IncomingPosting p, long at, long today)
     {
         Db.Execute(c, $"""
             UPDATE posting SET last_seen_at = {at}
             WHERE source_id = {sourceId} AND source_job_id = {p.SourceJobId} AND last_seen_at / {SecondsPerDay} < {today};
             """);
-        Db.Execute(c, $"""
+        var changed = Db.Execute(c, $"""
             UPDATE posting SET title = {p.Title}, listing_url = {p.ListingUrl}, description_hash = {p.DescriptionHash}
             WHERE source_id = {sourceId} AND source_job_id = {p.SourceJobId}
               AND (title IS NOT {p.Title} OR listing_url IS NOT {p.ListingUrl} OR description_hash IS NOT {p.DescriptionHash});
             """);
-        return Db.Execute(c, $"UPDATE posting SET closed_at = NULL WHERE source_id = {sourceId} AND source_job_id = {p.SourceJobId} AND closed_at IS NOT NULL;");
+        return (Db.Execute(c, $"UPDATE posting SET closed_at = NULL WHERE source_id = {sourceId} AND source_job_id = {p.SourceJobId} AND closed_at IS NOT NULL;"), changed);
     }
 
     /// <summary>Inserts the posting, or resets an existing row to look first seen now. Pinned is kept.</summary>
@@ -178,17 +206,17 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
 
     /// <summary>
     /// Writes a posting's fields and their hash; with <paramref name="always"/> false, only when the stored hash
-    /// differs. Null fields leave the stored ones as they are.
+    /// differs. Null fields leave the stored ones as they are. Returns the rows written, 0 or 1.
     /// </summary>
-    private static void WriteFields(SqliteConnection c, long sourceId, IncomingPosting p, bool always)
+    private static int WriteFields(SqliteConnection c, long sourceId, IncomingPosting p, bool always)
     {
         if (p.Fields is not { } f)
         {
-            return;
+            return 0;
         }
 
         var hash = f.Hash();
-        Db.Execute(c, $"""
+        return Db.Execute(c, $"""
             UPDATE posting SET title_clean = {f.TitleClean}, title_key = {f.TitleKey}, title_family_key = {f.TitleFamilyKey},
                 seniority = {f.Seniority}, seniority_confidence = {f.SeniorityConfidence}, company = {f.Company},
                 department = {f.Department}, locations = {f.Locations}, workplace = {f.Workplace}, employment_type = {f.EmploymentType},
@@ -197,6 +225,18 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                 config_version = {f.ConfigVersion}, extractor_version = {f.ExtractorVersion}, fields_hash = {hash}
             WHERE source_id = {sourceId} AND source_job_id = {p.SourceJobId} AND ({always} OR fields_hash IS NOT {hash});
             """);
+    }
+
+    /// <summary>The board's postings with these job ids, as scoring reads them.</summary>
+    private static List<ScoringCandidate> Candidates(SqliteConnection c, long sourceId, List<string> jobIds)
+    {
+        var ids = JsonArray(jobIds, (json, id) => json.WriteStringValue(id));
+        return Db.Query(c, $"""
+            SELECT p.id, coalesce(p.title_clean, p.title), d.data, p.company, p.workplace, p.salary_min_minor, p.salary_max_minor,
+                   p.salary_currency, p.salary_period, p.effective_at
+            FROM posting p LEFT JOIN description d ON d.hash = p.description_hash
+            WHERE p.source_id = {sourceId} AND p.source_job_id IN (SELECT value FROM json_each({ids})) ORDER BY p.id;
+            """, r => new ScoringCandidate(r.GetInt64(0), r.GetString(1), Blob(r, 2), Text(r, 3), Int(r, 4), Long(r, 5), Long(r, 6), Text(r, 7), Int(r, 8), Long(r, 9)));
     }
 
     /// <summary>The batch's job ids as one JSON array, so the close query binds a single parameter.</summary>
