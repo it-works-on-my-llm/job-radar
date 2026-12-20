@@ -8,6 +8,7 @@
     <Project Path="src/JobRadar.Core/JobRadar.Core.csproj" />
     <Project Path="src/JobRadar.Data/JobRadar.Data.csproj" />
     <Project Path="src/JobRadar.Extraction/JobRadar.Extraction.csproj" />
+    <Project Path="src/JobRadar.Rating/JobRadar.Rating.csproj" />
     <Project Path="src/JobRadar.Sources/JobRadar.Sources.csproj" />
   </Folder>
   <Folder Name="/tests/">
@@ -15,6 +16,7 @@
     <Project Path="tests/JobRadar.Core.Tests/JobRadar.Core.Tests.csproj" />
     <Project Path="tests/JobRadar.Data.Tests/JobRadar.Data.Tests.csproj" />
     <Project Path="tests/JobRadar.Extraction.Tests/JobRadar.Extraction.Tests.csproj" />
+    <Project Path="tests/JobRadar.Rating.Tests/JobRadar.Rating.Tests.csproj" />
     <Project Path="tests/JobRadar.Sources.Tests/JobRadar.Sources.Tests.csproj" />
   </Folder>
 </Solution>

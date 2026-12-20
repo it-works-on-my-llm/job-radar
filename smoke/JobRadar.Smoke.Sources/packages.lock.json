@@ -41,6 +41,12 @@
           "JobRadar.Sources": "[0.1.0-dev, )"
         }
       },
+      "jobradar.rating": {
+        "type": "Project",
+        "dependencies": {
+          "JobRadar.Extraction": "[0.1.0-dev, )"
+        }
+      },
       "jobradar.sources": {
         "type": "Project",
         "dependencies": {
