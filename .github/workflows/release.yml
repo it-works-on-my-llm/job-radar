@@ -209,6 +209,7 @@ jobs:
           # Debug symbols stay out of the archives.
           find "dist/$PACKAGE" \( -name '*.pdb' -o -name '*.dbg' -o -name '*.dSYM' \) -prune -exec rm -rf {} +
           cp LICENSE notices/THIRD-PARTY-NOTICES.txt "dist/$PACKAGE/"
+          packaging/checks/no-autostart.sh "dist/$PACKAGE"
           cd dist
           if [ "$RUNNER_OS" = "Windows" ]; then
             # The system bsdtar writes zip entries with forward slashes; Compress-Archive in Windows
@@ -265,6 +266,7 @@ jobs:
             echo "::error::The installer contains debug symbols."
             exit 1
           fi
+          packaging/checks/no-autostart.sh "$install_dir"
           echo "Running the installed app with --smoke"
           "$install_dir/JobRadar.App.exe" --smoke < /dev/null
 
@@ -278,6 +280,22 @@ jobs:
             echo "::error::The installer added a Run key."
             exit 1
           fi
+          # reg query fails when the key doesn't exist, which also means no entry.
+          if reg query 'HKCU\Software\Microsoft\Windows\CurrentVersion\RunOnce' | grep -qiE 'job ?radar'; then
+            echo "::error::The installer added a RunOnce entry."
+            exit 1
+          fi
+          # Every scheduled task's name and action ("Task To Run"); schtasks itself must succeed.
+          tasks=$(schtasks /query /fo LIST /v | grep -E '^(TaskName|Task To Run):' || true)
+          if ! printf '%s\n' "$tasks" | grep -q '^TaskName:'; then
+            echo "::error::schtasks /query listed no tasks, so scheduled tasks can't be checked."
+            exit 1
+          fi
+          if printf '%s\n' "$tasks" | grep -iE 'job ?radar'; then
+            echo "::error::A scheduled task mentions Job Radar."
+            exit 1
+          fi
+          echo "No Run or RunOnce entry, Startup shortcut or scheduled task for Job Radar."
 
           data_dir="$(cygpath -u "$LOCALAPPDATA")/JobRadar"
           mkdir -p "$data_dir"
@@ -326,6 +344,7 @@ jobs:
           codesign --force --sign - "$app"
           codesign --verify --strict --verbose=2 "$app"
           codesign -dv "$app" 2>&1
+          packaging/checks/no-autostart.sh "$app"
 
           echo "Running the bundled app with --smoke"
           "$app/Contents/MacOS/JobRadar.App" --smoke < /dev/null
@@ -388,6 +407,7 @@ jobs:
           cp "packaging/linux/$id.appdata.xml" "$appdir/usr/share/metainfo/"
           cp LICENSE notices/THIRD-PARTY-NOTICES.txt "$appdir/usr/share/doc/jobradar/"
           (cd "$appdir" && find . | sort)
+          packaging/checks/no-autostart.sh "$appdir"
 
           # --appimage-extract-and-run runs appimagetool without FUSE.
           ARCH="$arch" "$tool" --appimage-extract-and-run --runtime-file "$runtime" "$appdir" "dist/$PACKAGE.AppImage" < /dev/null
