@@ -57,6 +57,13 @@ public sealed class AppPathsTests
         Assert.Equal(DataFolder, AppPaths.ResolveRuntimeDirectory(OsKind.MacOS, Runtime("/run/user/1000"), DataFolder));
     }
 
+    [Theory]
+    [InlineData(OsKind.Linux)]
+    [InlineData(OsKind.Windows)]
+    [InlineData(OsKind.MacOS)]
+    internal void AnExplicitDataFolderHoldsItsOwnLock(OsKind os) =>
+        Assert.Equal("/elsewhere/jobradar", AppPaths.ResolveRuntimeDirectory(os, Runtime("/run/user/1000"), "/elsewhere/jobradar", "/elsewhere/jobradar"));
+
     private static string? NoEnvironment(string name) => null;
 
     private static Func<string, string?> Runtime(string? value) => name => name == "XDG_RUNTIME_DIR" ? value : null;

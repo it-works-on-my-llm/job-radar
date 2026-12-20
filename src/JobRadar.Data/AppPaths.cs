@@ -32,19 +32,22 @@ public static class AppPaths
     }
 
     /// <summary>
-    /// The folder for the instance lock, created with user-only permissions: on Linux $XDG_RUNTIME_DIR/jobradar when
-    /// XDG_RUNTIME_DIR is set and absolute, otherwise the data folder (<paramref name="dataDirectoryOverride"/> if given).
+    /// The folder for the instance lock, created with user-only permissions: <paramref name="dataDirectoryOverride"/> when
+    /// given, since a different data folder is a different database; otherwise on Linux $XDG_RUNTIME_DIR/jobradar when
+    /// XDG_RUNTIME_DIR is set and absolute, and the data folder everywhere else.
     /// </summary>
     public static string RuntimeDirectory(string? dataDirectoryOverride = null)
     {
-        var folder = ResolveRuntimeDirectory(CurrentOs, Environment.GetEnvironmentVariable, DataDirectory(dataDirectoryOverride));
+        var folder = ResolveRuntimeDirectory(CurrentOs, Environment.GetEnvironmentVariable, DataDirectory(dataDirectoryOverride), dataDirectoryOverride);
         CreatePrivateFolder(folder);
         return folder;
     }
 
     /// <summary>The runtime-folder rule as a pure function of its inputs, so every branch can be tested on any OS.</summary>
-    internal static string ResolveRuntimeDirectory(OsKind os, Func<string, string?> environment, string dataDirectory) =>
-        os == OsKind.Linux && environment("XDG_RUNTIME_DIR") is { } runtime && runtime.StartsWith('/') ? Path.Join(runtime, "jobradar") : dataDirectory;
+    internal static string ResolveRuntimeDirectory(OsKind os, Func<string, string?> environment, string dataDirectory, string? dataDirectoryOverride = null) =>
+        string.IsNullOrEmpty(dataDirectoryOverride) && os == OsKind.Linux && environment("XDG_RUNTIME_DIR") is { } runtime && runtime.StartsWith('/')
+            ? Path.Join(runtime, "jobradar")
+            : dataDirectory;
 
     /// <summary>Creates a folder readable only by the user, or tightens an existing one; on Windows the parent's ACL applies.</summary>
     internal static void CreatePrivateFolder(string folder)
