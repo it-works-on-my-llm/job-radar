@@ -50,7 +50,7 @@ public sealed class PostingFieldsTests : IAsyncDisposable
         Migrator.Migrate(old.Path, old.BackupsFolder, _t0.AddMinutes(1));
 
         using var upgraded = DbConnections.OpenWriter(old.Path);
-        Assert.Equal(4, Db.ScalarInt64(upgraded, $"PRAGMA user_version;"));
+        Assert.Equal(MigrationScript.LoadEmbedded().Count, Db.ScalarInt64(upgraded, $"PRAGMA user_version;"));
         Assert.Equal((1L, "Widget Engineer"), Db.Query(upgraded, $"SELECT count(*), max(title) FROM posting;", r => (r.GetInt64(0), r.GetString(1))).Single());
         Assert.Equal((1L, 20800L), Db.Query(upgraded, $"SELECT count(*), max(first_seen_day) FROM seen;", r => (r.GetInt64(0), r.GetInt64(1))).Single());
         Assert.Equal(1, Db.ScalarInt64(upgraded, $"""

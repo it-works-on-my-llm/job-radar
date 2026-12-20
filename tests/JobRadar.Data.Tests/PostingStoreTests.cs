@@ -51,7 +51,7 @@ public sealed class PostingStoreTests : IAsyncDisposable
 
         Assert.Equal("jobradar-v2-20261215T120100Z.db", Path.GetFileName(Assert.Single(Directory.GetFiles(old.BackupsFolder))));
         using var upgraded = DbConnections.OpenWriter(old.Path);
-        Assert.Equal(4, Db.ScalarInt64(upgraded, $"PRAGMA user_version;"));
+        Assert.Equal(MigrationScript.LoadEmbedded().Count, Db.ScalarInt64(upgraded, $"PRAGMA user_version;"));
         Assert.Equal(1, Db.ScalarInt64(upgraded, $"SELECT count(*) FROM source;"));
         Assert.Equal(5, Db.ScalarInt64(upgraded, $"SELECT count(*) FROM sqlite_schema WHERE name IN ('description', 'seen', 'posting', 'posting_seen_key', 'posting_source_closed');"));
     }
