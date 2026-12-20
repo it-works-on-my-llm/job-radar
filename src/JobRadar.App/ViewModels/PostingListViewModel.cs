@@ -30,7 +30,8 @@ public sealed record PostingData(Func<PostingView, PostingPage> Read, PostingSto
 /// <summary>
 /// One view's list: loads off the UI thread, keeps the selection by posting id across reloads, and filters the loaded
 /// rows in memory. At most one load runs; reloads asked for meanwhile become one more load after it. Saving,
-/// dismissing and marking seen write off the UI thread and then reload, so rows always show what's stored.
+/// dismissing and marking seen write off the UI thread; saving and dismissing then reload, as they can move rows
+/// between lists, while marking seen only updates the row's state.
 /// </summary>
 public sealed partial class PostingListViewModel(PostingView view, PostingData data, TimeProvider time) : ObservableObject
 {
@@ -155,11 +156,13 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
         }
     }
 
+    // A reload may have replaced the row meanwhile, so the one updated is whichever is loaded for the posting now.
     private async Task MarkViewedAsync(long id)
     {
-        if (await WriteAsync(() => data.Views.MarkViewedAsync(id, time.GetUtcNow())))
+        if (await WriteAsync(() => data.Views.MarkViewedAsync(id, time.GetUtcNow())) &&
+            _loaded.Find(row => row.Id == id) is { State: PostingState.New } row)
         {
-            await ReloadAsync();
+            row.State = PostingState.Seen;
         }
     }
 

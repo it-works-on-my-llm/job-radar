@@ -80,6 +80,35 @@ public sealed class KeyboardTriageTests : IAsyncLifetime
     }
 
     [AvaloniaFact]
+    public async Task MovingThroughPostingsMarksEachSeenWithoutReloadingAndKeepsFocus()
+    {
+        for (var n = 1; n <= 5; n++)
+        {
+            await Seed.Add($"Engineer {n}", Seed.Now.AddHours(-n));
+        }
+
+        var reads = 0;
+        var real = Seed.Data;
+        var (model, window) = await Show(real with { Read = view => { Interlocked.Increment(ref reads); return real.Read(view); } });
+        var ids = model.Current?.Rows.Select(r => r.Id).ToList() ?? [];
+        var loaded = Volatile.Read(ref reads);
+        Focus(window, ids[0]);
+        await Until(() => Row(model, ids[0])?.State == PostingState.Seen);
+
+        foreach (var id in ids.Skip(1))
+        {
+            Press(window, PhysicalKey.ArrowDown);
+            await Until(() => Row(model, id)?.State == PostingState.Seen);
+            Assert.Equal(id, model.Current?.Selected?.Id);
+        }
+
+        await Settle();
+        Assert.Equal(loaded, Volatile.Read(ref reads));
+        Assert.All(ids, id => Assert.Equal(PostingState.Seen, Stored(id)));
+        Assert.True(window.PostingList.IsKeyboardFocusWithin);
+    }
+
+    [AvaloniaFact]
     public async Task SAndDTypedInTheSearchBoxOnlyEditTheText()
     {
         var a = await Seed.Add("Sd Engineer", Seed.Now.AddHours(-1));
