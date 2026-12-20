@@ -1,7 +1,5 @@
-using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
-using Avalonia.VisualTree;
 using JobRadar.App.ViewModels;
 using JobRadar.App.Views;
 using JobRadar.Data;
@@ -9,24 +7,21 @@ using JobRadar.Data;
 namespace JobRadar.App;
 
 /// <summary>
-/// The --smoke mode: opens the main window, waits for it to render, checks the
-/// list and its compiled bindings and that the instance lock refuses a second holder, waits for the
-/// app host to start in the temporary data folder with the starter rules active, then exits with 0
-/// on success.
+/// The --smoke mode: opens the main window, waits for it to render, checks that the instance lock
+/// refuses a second holder, waits for the app host to start in the temporary data folder with the
+/// starter rules active and for the empty All view to load, then exits with 0 on success.
 /// </summary>
 internal static class SmokeRun
 {
     public const string Argument = "--smoke";
 
-    public const string ExpectedFirstItemText = "Software Engineer #1";
+    public const string ExpectedEmptyText = "No postings yet.";
 
     private const int TimeoutExitCode = 2;
 
     private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(60);
 
     private static Timer? _watchdog;
-
-    private static string _checked = "";
 
     /// <summary>The temporary folder the smoke run's instance lock is in.</summary>
     public static string? LockDirectory { get; set; }
@@ -53,17 +48,18 @@ internal static class SmokeRun
 
     private static async Task FinishAsync(MainWindow window, IClassicDesktopStyleApplicationLifetime desktop, MainWindowViewModel model, AppHost host)
     {
-        var code = Check(window);
+        var code = CheckLock();
         if (code == 0)
         {
-            code = await CheckStartedAsync(model, host);
+            code = await CheckStartedAsync(window, model, host);
         }
 
         desktop.Shutdown(code);
     }
 
-    // Waits without blocking the UI thread until startup ends, then reads the active rule set off the UI thread.
-    private static async Task<int> CheckStartedAsync(MainWindowViewModel model, AppHost host)
+    // Waits without blocking the UI thread until startup ends and the All view has loaded, then checks the rules (read
+    // off the UI thread) and the empty list: the temporary data folder has no postings.
+    private static async Task<int> CheckStartedAsync(MainWindow window, MainWindowViewModel model, AppHost host)
     {
         while (model.Status == "Starting" || model.Status.EndsWith("...", StringComparison.Ordinal))
         {
@@ -81,52 +77,30 @@ internal static class SmokeRun
             return Fail($"the active rule set is '{rules}', expected the starter rules");
         }
 
-        Console.WriteLine($"PASS: {_checked}, started with the starter rules active");
+        while (model.Current is not { IsLoaded: true })
+        {
+            await Task.Delay(50);
+        }
+
+        if (model.Current.View != PostingView.All || window.PostingList.ItemCount != 0 || !window.EmptyText.IsVisible
+            || window.EmptyText.Text != ExpectedEmptyText)
+        {
+            return Fail($"the All view shows {window.PostingList.ItemCount} rows and '{window.EmptyText.Text}', expected none and '{ExpectedEmptyText}'");
+        }
+
+        Console.WriteLine($"PASS: instance lock held, started with the starter rules active, All view empty with '{ExpectedEmptyText}'");
         return 0;
     }
 
-    private static int Check(MainWindow window)
+    private static int CheckLock()
     {
-        var list = window.PostingList;
-
-        if (list.ItemCount != MainWindowViewModel.PostingCount)
-        {
-            return Fail($"the list has {list.ItemCount} items, expected {MainWindowViewModel.PostingCount}");
-        }
-
-        var firstText = list.ContainerFromIndex(0)?
-            .GetVisualDescendants()
-            .OfType<TextBlock>()
-            .FirstOrDefault()?
-            .Text;
-
-        if (firstText != ExpectedFirstItemText)
-        {
-            return Fail($"the first item shows '{firstText}', expected '{ExpectedFirstItemText}'");
-        }
-
-        var realized = list.GetRealizedContainers().Count();
-
-        if (realized == 0 || realized >= MainWindowViewModel.PostingCount)
-        {
-            return Fail($"{realized} containers realized, so the list is not virtualized");
-        }
-
         if (LockDirectory is null)
         {
             return Fail("the instance lock wasn't taken");
         }
 
-        using (var second = InstanceLock.TryAcquire(LockDirectory))
-        {
-            if (second is not null)
-            {
-                return Fail("a second instance lock was granted while the first was held");
-            }
-        }
-
-        _checked = $"{list.ItemCount} items, first item '{firstText}', {realized} containers realized, instance lock held";
-        return 0;
+        using var second = InstanceLock.TryAcquire(LockDirectory);
+        return second is null ? 0 : Fail("a second instance lock was granted while the first was held");
     }
 
     private static int Fail(string message)

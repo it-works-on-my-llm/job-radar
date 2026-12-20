@@ -1,5 +1,5 @@
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using JobRadar.Core;
 using JobRadar.Data;
 
@@ -7,36 +7,41 @@ namespace JobRadar.App.ViewModels;
 
 public sealed partial class MainWindowViewModel : ObservableObject
 {
-    public const int PostingCount = 1000;
-
     public const string ReadyStatus = "Ready";
 
     public const string TooNewStatus = "This data was saved by a newer version of Job Radar. Install the newer version to open it.";
 
-    private static readonly string[] _roles =
-    [
-        "Software Engineer",
-        "Data Analyst",
-        "Product Designer",
-        "Site Reliability Engineer",
-    ];
+    private readonly TimeProvider _time;
+    private PostingListViewModel? _all;
+    private PostingListViewModel? _curated;
 
-    public MainWindowViewModel()
-    {
-        Postings = Enumerable.Range(1, PostingCount)
-            .Select(n => new Posting(n, $"{_roles[(n - 1) % _roles.Length]} #{n}", $"Company {n % 37}"))
-            .ToList();
-    }
+    public MainWindowViewModel(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
 
     public string Title { get; } = AppInfo.Name;
 
-    public IReadOnlyList<Posting> Postings { get; }
+    /// <summary>The list on show, null until the data is open.</summary>
+    [ObservableProperty]
+    public partial PostingListViewModel? Current { get; private set; }
 
     [ObservableProperty]
-    public partial Posting? SelectedPosting { get; set; }
+    [NotifyPropertyChangedFor(nameof(IsAllView), nameof(IsCuratedView))]
+    public partial PostingView CurrentView { get; private set; }
 
+    public bool IsAllView
+    {
+        get => CurrentView == PostingView.All;
+        set => Choose(value, PostingView.All);
+    }
+
+    public bool IsCuratedView
+    {
+        get => CurrentView == PostingView.Curated;
+        set => Choose(value, PostingView.Curated);
+    }
+
+    /// <summary>Filters the list on show as it's typed.</summary>
     [ObservableProperty]
-    public partial string Summary { get; set; } = "Nothing selected yet.";
+    public partial string Search { get; set; } = "";
 
     /// <summary>The status line: each startup step, then "Ready" or why the data couldn't be opened.</summary>
     [ObservableProperty]
@@ -69,9 +74,40 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
-    private void SelectFirst() => SelectedPosting = Postings[0];
+    /// <summary>Shows the stored postings once the data is open, starting with All.</summary>
+    public Task ShowAsync(PostingData data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        (_all, _curated) = (new(PostingView.All, data, _time), new(PostingView.Curated, data, _time));
+        Current = CurrentView == PostingView.All ? _all : _curated;
+        return Current.ReloadAsync();
+    }
 
-    partial void OnSelectedPostingChanged(Posting? value) =>
-        Summary = value is null ? "Nothing selected yet." : $"{value.Title} at {value.Company}";
+    /// <summary>Reloads the list on show after a fetch run. Safe on any thread: it posts to the UI thread.</summary>
+    public void OnPostingsChanged() => Dispatcher.UIThread.Post(() => { _ = Current?.ReloadAsync(); });
+
+    /// <summary>Shows <paramref name="view"/>, filtered by the current search, and reloads it.</summary>
+    public Task SwitchTo(PostingView view)
+    {
+        CurrentView = view;
+        if ((view == PostingView.All ? _all : _curated) is not { } list)
+        {
+            return Task.CompletedTask;
+        }
+
+        Current = list;
+        list.Filter(Search);
+        return list.ReloadAsync();
+    }
+
+    partial void OnSearchChanged(string value) => Current?.Filter(value);
+
+    // A radio button reports both the one checked and the one unchecked; only the checked one switches.
+    private void Choose(bool chosen, PostingView view)
+    {
+        if (chosen && view != CurrentView)
+        {
+            _ = SwitchTo(view);
+        }
+    }
 }
