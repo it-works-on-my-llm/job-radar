@@ -59,7 +59,7 @@ public sealed partial class PostingRowViewModel : ObservableObject
         : age < TimeSpan.FromDays(1) ? string.Create(CultureInfo.CurrentCulture, $"{(int)age.TotalHours:N0} h")
         : string.Create(CultureInfo.CurrentCulture, $"{(int)age.TotalDays:N0} d");
 
-    private static string? Workplace(int? code) => code switch
+    internal static string? Workplace(int? code) => code switch
     {
         1 => "Remote",
         2 => "Hybrid",

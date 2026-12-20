@@ -35,6 +35,7 @@ public sealed class App : Application
             {
                 var model = new MainWindowViewModel();
                 var window = new MainWindow { DataContext = model };
+                model.OpenUri = uri => window.Launcher.LaunchUriAsync(uri);
                 desktop.MainWindow = window;
                 if (Host is { } host)
                 {

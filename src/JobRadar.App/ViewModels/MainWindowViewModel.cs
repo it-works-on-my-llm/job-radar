@@ -22,6 +22,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     public string Title { get; } = AppInfo.Name;
 
+    /// <summary>Opens a confirmed http or https address in the browser; the app sets it to the window's launcher.</summary>
+    public Func<Uri, Task> OpenUri { get; set; } = _ => Task.CompletedTask;
+
+    /// <summary>The selected posting's details, null until the data is open.</summary>
+    [ObservableProperty]
+    public partial PostingDetailViewModel? Detail { get; private set; }
+
     /// <summary>The list on show, null until the data is open.</summary>
     [ObservableProperty]
     public partial PostingListViewModel? Current { get; private set; }
@@ -84,6 +91,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
         (_all, _curated) = (new(PostingView.All, data, _time), new(PostingView.Curated, data, _time));
         _all.WriteFailed += OnWriteFailed;
         _curated.WriteFailed += OnWriteFailed;
+        _all.PropertyChanged += OnListChanged;
+        _curated.PropertyChanged += OnListChanged;
+        Detail = new(data.ReadDetail, uri => OpenUri(uri));
         Current = CurrentView == PostingView.All ? _all : _curated;
         return Current.ReloadAsync();
     }
@@ -114,6 +124,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
     partial void OnSearchChanged(string value) => Current?.Filter(value);
 
     private void OnWriteFailed(object? sender, EventArgs e) => Status = WriteFailedStatus;
+
+    partial void OnCurrentChanged(PostingListViewModel? value) => _ = Detail?.ShowAsync(value?.Selected);
+
+    // The pane follows the selection of the list on show.
+    private void OnListChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (sender is PostingListViewModel list && list == Current && e.PropertyName == nameof(PostingListViewModel.Selected))
+        {
+            _ = Detail?.ShowAsync(list.Selected);
+        }
+    }
 
     // A radio button reports both the one checked and the one unchecked; only the checked one switches.
     private void Choose(bool chosen, PostingView view)

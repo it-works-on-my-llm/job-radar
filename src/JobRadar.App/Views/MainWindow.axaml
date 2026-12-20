@@ -28,6 +28,7 @@
                AutomationProperties.Name="Search postings" />
       <TextBlock x:Name="HeaderText" Text="{Binding Current.Header, FallbackValue=''}" FontWeight="SemiBold" />
     </StackPanel>
+    <Grid ColumnDefinitions="*,16,*">
     <Panel>
       <TextBlock x:Name="EmptyText" Text="{Binding Current.EmptyMessage, FallbackValue=''}"
                  IsVisible="{Binding Current.IsEmpty, FallbackValue=False}" TextWrapping="Wrap" />
@@ -69,5 +70,33 @@
         </ListBox.ItemTemplate>
       </ListBox>
     </Panel>
+    <ScrollViewer x:Name="DetailPane" Grid.Column="2" AutomationProperties.Name="Posting details">
+      <StackPanel Spacing="8">
+        <TextBlock x:Name="DetailMessage" TextWrapping="Wrap"
+                   Text="{Binding Detail.Message, FallbackValue='Select a posting to see its details.'}"
+                   IsVisible="{Binding Detail.Message, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=True}" />
+        <StackPanel x:Name="DetailBody" x:DataType="vm:PostingDetailViewModel" DataContext="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Detail}"
+                    IsVisible="{Binding Content, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" Spacing="8">
+          <TextBlock x:Name="DetailTitle" Text="{Binding Content.Title, FallbackValue=''}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock x:Name="DetailFacts" Text="{Binding Content.Facts, FallbackValue=''}" TextWrapping="Wrap" />
+          <TextBlock x:Name="DetailScore" TextWrapping="Wrap">
+            <Run Text="{Binding Content.ScoreLine, FallbackValue=''}" FontWeight="Bold" />
+            <Run Text="&#183;" />
+            <Run Text="{Binding Row.State, FallbackValue=''}" />
+          </TextBlock>
+          <Button x:Name="OpenOriginalButton" Content="Open original" Command="{Binding OpenOriginalCommand}"
+                  IsVisible="{Binding Content.Original, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+          <StackPanel x:Name="OpenConfirm" Spacing="6" IsVisible="{Binding PendingOpen, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <TextBlock Text="Open this page in your browser?" FontWeight="SemiBold" />
+            <SelectableTextBlock x:Name="PendingUrlText" Text="{Binding PendingUrl}" TextWrapping="Wrap" AutomationProperties.Name="Address" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button x:Name="ConfirmOpenButton" Content="Open" Command="{Binding ConfirmOpenCommand}" />
+              <Button x:Name="CancelOpenButton" Content="Cancel" Command="{Binding CancelOpenCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+    </Grid>
   </DockPanel>
 </Window>
