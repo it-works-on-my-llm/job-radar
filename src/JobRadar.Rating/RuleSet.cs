@@ -474,6 +474,9 @@ public static class RuleSet
         return errors;
     }
 
+    /// <summary>A factor's type as the document spells it: textConcepts, workMode, salary, age or companyList.</summary>
+    internal static string FactorType(Factor factor) => Discriminator(RuleSetJsonContext.Default.Factor, factor.GetType());
+
     // Every type passed here is a derived type registered with [JsonDerivedType] and a string discriminator.
     private static string Discriminator(JsonTypeInfo info, Type type) =>
         info.PolymorphismOptions?.DerivedTypes.FirstOrDefault(d => d.DerivedType == type).TypeDiscriminator is string name

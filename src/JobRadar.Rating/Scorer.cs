@@ -1,0 +1,143 @@
+using JobRadar.Extraction.Structured;
+
+namespace JobRadar.Rating;
+
+/// <summary>
+/// What the scorer reads from a posting. Workplace is a workMode table key (remote, hybrid, onsite, unknown) or null
+/// when it wasn't extracted; salary bounds are in minor units, and the period is year, month, week, day or hour.
+/// </summary>
+public sealed record ScoringInput(
+    string Title,
+    string Description,
+    string? Company,
+    string? Workplace,
+    long? SalaryMin,
+    long? SalaryMax,
+    string? SalaryCurrency,
+    string? SalaryPeriod,
+    DateTimeOffset? EffectiveAt);
+
+/// <summary>
+/// What a factor or knock-out read from the posting: concept matches, the work mode, the yearly salary and its
+/// currency, the hours since posting or the company. Fields it didn't read are empty.
+/// </summary>
+public sealed record Evidence(IReadOnlyList<ConceptMatch> Matches, string? Workplace, double? AnnualSalary, string? Currency, double? Hours, string? Company)
+{
+    public static Evidence None { get; } = new([], null, null, null, null, null);
+}
+
+/// <summary>A factor's share of the score: value from 0 to 1, points = max × value, lost = max − points.</summary>
+public sealed record FactorResult(string Id, string Type, double Value, double Points, double Max, double Lost, bool Missing, Evidence Evidence);
+
+/// <summary>A knock-out that fired, with the matches or company that fired it.</summary>
+public sealed record KnockoutResult(string Id, Evidence Evidence);
+
+/// <summary>
+/// The score from 0 to 100 (0 when a knock-out fired), whether it reaches the threshold (Curated), how far below the
+/// threshold it is, the knock-outs that fired, every factor's result and the reason codes: the ids of up to four
+/// factors that lost points, most lost first, ties in rule-set order.
+/// </summary>
+public sealed record ScoreResult(
+    double Score, bool Excluded, bool Curated, double Gap, IReadOnlyList<KnockoutResult> Knockouts, IReadOnlyList<FactorResult> Factors, IReadOnlyList<string> Reasons);
+
+/// <summary>Scores postings against a compiled rule set: pure, so the same plan, input and time give the same result.</summary>
+public static class Scorer
+{
+    private const double NeutralSalary = 0.4;
+    private const double Neutral = 0.5;
+    private const int MaxReasons = 4;
+
+    public static ScoreResult Score(ScoringPlan plan, ScoringInput input, DateTimeOffset asOf)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(input);
+        var matches = plan.Matcher.Match(input.Title, TextField.Title).Concat(plan.Matcher.Match(input.Description, TextField.Description)).ToList();
+        var company = input.Company is { } name ? ScoringPlan.CompanyKey(name) : null;
+
+        var knockouts = new List<KnockoutResult>();
+        foreach (var knockout in plan.Knockouts)
+        {
+            var evidence = knockout.Rule switch
+            {
+                CompanyListKnockout when company is not null && knockout.Companies.Contains(company) => Evidence.None with { Company = input.Company },
+                TextConceptKnockout text when matches.Where(m => m.ConceptId == text.Concept && (text.Fields ?? []).Contains(m.Field)).ToList() is [_, ..] found =>
+                    Evidence.None with { Matches = found },
+                _ => null,
+            };
+            if (evidence is not null)
+            {
+                knockouts.Add(new(knockout.Rule.Id ?? "", evidence));
+            }
+        }
+
+        var factors = new List<FactorResult>();
+        foreach (var factor in plan.Factors)
+        {
+            var (value, evidence) = Evaluate(factor, input, matches, company, asOf);
+            var missing = value is null;
+            var max = factor.Rule.MaxPoints ?? 0;
+            value ??= factor.Rule.Missing?.Policy == MissingMode.Penalize ? 0
+                : factor.Rule.Missing?.Value ?? (factor.Rule is SalaryFactor ? NeutralSalary : Neutral);
+            var points = max * value.Value;
+            factors.Add(new(factor.Rule.Id ?? "", RuleSet.FactorType(factor.Rule), value.Value, points, max, max - points, missing, evidence));
+        }
+
+        var excluded = knockouts.Count > 0;
+        var score = excluded ? 0 : Math.Round(Math.Clamp(factors.Sum(f => f.Points), 0, 100), 2, MidpointRounding.AwayFromZero);
+        var reasons = factors.Where(f => f.Lost > 0).OrderByDescending(f => f.Lost).Take(MaxReasons).Select(f => f.Id).ToList();
+        return new(score, excluded, !excluded && score >= plan.Threshold, Math.Max(0, plan.Threshold - score), knockouts, factors, reasons);
+    }
+
+    // The factor's value, or null when the posting lacks its input, and what it read. Compiled plans pair each factor with
+    // its evaluator.
+    private static (double? Value, Evidence Evidence) Evaluate(CompiledFactor factor, ScoringInput input, List<ConceptMatch> matches, string? company, DateTimeOffset asOf)
+    {
+        switch (factor.Rule, factor.Value)
+        {
+            case (TextConceptsFactor text, NumberEvaluator fn):
+                var found = matches.Where(m => (text.Concepts ?? []).Contains(m.ConceptId)).ToList();
+                var x = found.Sum(m => (m.Field == TextField.Title ? text.FieldWeights?.Title : text.FieldWeights?.Description) ?? 0);
+                return (fn.Evaluate(x), Evidence.None with { Matches = found });
+            case (WorkModeFactor, TableEvaluator fn):
+                return (input.Workplace is { } key ? fn.Evaluate(key) : null, Evidence.None with { Workplace = input.Workplace });
+            case (SalaryFactor salary, NumberEvaluator fn):
+                var annual = AnnualSalary(salary, input);
+                return (annual is { } amount ? fn.Evaluate(amount) : null, Evidence.None with { AnnualSalary = annual, Currency = annual is null ? null : salary.Currency });
+            case (AgeFactor, NumberEvaluator fn):
+                double? hours = input.EffectiveAt is { } effective ? Math.Max(0, (asOf - effective).TotalHours) : null;
+                return (hours is { } h ? fn.Evaluate(h) : null, Evidence.None with { Hours = hours });
+            case (CompanyListFactor, BooleanEvaluator):
+                return (company is null ? null : BooleanEvaluator.Evaluate(factor.Companies.Contains(company)), Evidence.None with { Company = input.Company });
+            default:
+                throw new InvalidOperationException($"Factor {factor.Rule.Id} has no evaluator for its type.");
+        }
+    }
+
+    /// <summary>The salary as a yearly amount in the factor's currency, or null when it's in another currency or period is unknown.</summary>
+    private static double? AnnualSalary(SalaryFactor factor, ScoringInput input)
+    {
+        double? perYear = input.SalaryPeriod switch
+        {
+            "year" => 1,
+            "month" => 12,
+            "week" => 52,
+            "day" => 260,
+            "hour" => 2080,
+            _ => null,
+        };
+        if (perYear is null || input.SalaryCurrency is not { } currency || !string.Equals(currency, factor.Currency, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var unit = Math.Pow(10, StructuredMapping.Default.MinorUnits(currency));
+        double? min = input.SalaryMin / unit * perYear;
+        double? max = input.SalaryMax / unit * perYear;
+        return factor.Bound switch
+        {
+            SalaryBound.Min => min ?? max,
+            SalaryBound.Max => max ?? min,
+            _ => (min + max) / 2 ?? min ?? max,
+        };
+    }
+}
