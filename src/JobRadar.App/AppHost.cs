@@ -1,0 +1,173 @@
+using JobRadar.Data;
+using JobRadar.Extraction;
+using JobRadar.Rating;
+using JobRadar.Sources;
+using JobRadar.Sources.Http;
+
+namespace JobRadar.App;
+
+/// <summary>
+/// The app's data, scoring and fetching services, started off the UI thread and shut down in order. It holds no UI
+/// types: <see cref="PostingsChanged"/> is raised on the thread pool, and the UI marshals it.
+/// </summary>
+public sealed class AppHost : IAsyncDisposable
+{
+    public static readonly TimeSpan PruneInterval = TimeSpan.FromHours(1);
+
+    private readonly Func<TimeProvider, HttpFetcher> _createFetcher;
+    private readonly IngestScorer _scorer;
+    private readonly Lock _lock = new();
+    private HttpFetcher? _fetcher;
+    private FetchScheduler? _scheduler;
+    private Pruner? _pruner;
+    private ITimer? _pruneTimer;
+    private int _started;
+    private int _disposed;
+    private int _skippedPostings;
+    private int _pruneFailures;
+
+    public AppHost()
+        : this(time => new HttpFetcher(time: time))
+    {
+    }
+
+    /// <param name="createFetcher">Makes the one fetcher the app uses; tests pass one that never reaches the network.</param>
+    internal AppHost(Func<TimeProvider, HttpFetcher> createFetcher)
+    {
+        _createFetcher = createFetcher;
+        _scorer = new IngestScorer(_ => Interlocked.Increment(ref _skippedPostings));
+    }
+
+    /// <summary>Raised on the thread pool after each board's run has been ingested.</summary>
+    public event EventHandler? PostingsChanged;
+
+    /// <summary>The open database, once <see cref="StartAsync"/> has opened it.</summary>
+    public Database? Database { get; private set; }
+
+    public PostingStore? Postings { get; private set; }
+
+    public ScoreStore? Scores { get; private set; }
+
+    public SourceStore? Sources { get; private set; }
+
+    public PostingViewStore? Views { get; private set; }
+
+    /// <summary>Postings the scorer couldn't score since the host started.</summary>
+    public int SkippedPostings => Volatile.Read(ref _skippedPostings);
+
+    /// <summary>Hourly prunes that failed; a failure doesn't stop the next one.</summary>
+    public int PruneFailures => Volatile.Read(ref _pruneFailures);
+
+    /// <summary>The fetch scheduler, once started.</summary>
+    internal FetchScheduler? Scheduler => _scheduler;
+
+    /// <summary>The latest hourly prune, for tests to wait on.</summary>
+    internal Task LastPrune { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Opens the database (backing up and migrating it), installs the starter rules, scores stored postings without a
+    /// score under the active rules, prunes, then starts fetching and hourly pruning, reporting each step. The caller
+    /// runs it off the UI thread. A <see cref="SchemaTooNewException"/> propagates as is, with the file untouched;
+    /// anything else propagates after what was opened is shut down.
+    /// </summary>
+    public async Task StartAsync(string? dataDirectoryOverride, TimeProvider time, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(time);
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
+        if (Interlocked.Exchange(ref _started, 1) == 1)
+        {
+            throw new InvalidOperationException("The app host has already started.");
+        }
+
+        try
+        {
+            progress?.Report("Opening the database");
+            var database = Database = Database.Open(dataDirectoryOverride, time);
+            var (postings, scores, sources) = (
+                new PostingStore(database.Writer, database.Reader), new ScoreStore(database.Writer, database.Reader),
+                new SourceStore(database.Writer, database.Reader, time));
+            (Postings, Scores, Sources, Views) = (postings, scores, sources, new PostingViewStore(database.Writer, database.Reader));
+
+            progress?.Report("Installing the starter rules");
+            await DefaultRuleSet.EnsureInstalledAsync(scores, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
+
+            progress?.Report("Scoring stored postings");
+            await postings.ScoreUnscoredAsync(_scorer.Score, time.GetUtcNow(), cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            progress?.Report("Pruning old postings");
+            _pruner = new Pruner(database.Writer);
+            await _pruner.PruneAsync(time.GetUtcNow(), cancellationToken: cancellationToken).ConfigureAwait(false);
+
+            progress?.Report("Starting fetching");
+            var fetcher = _fetcher = _createFetcher(time);
+            var ingest = new PostingIngest(postings, time, PostingExtractor.Extract, _scorer.Score);
+            var runner = new SourceRunner(sources, fetcher, BuiltInDefinitions.Load(), async (source, run, token) =>
+            {
+                await ingest.OnRunAsync(source, run, token).ConfigureAwait(false);
+                PostingsChanged?.Invoke(this, EventArgs.Empty);
+            }, time);
+            var scheduler = _scheduler = new FetchScheduler(sources, runner.RunAsync, time);
+            scheduler.Start();
+            lock (_lock)
+            {
+                _pruneTimer = time.CreateTimer(_ => LastPrune = PruneAsync(time), null, PruneInterval, Timeout.InfiniteTimeSpan);
+            }
+        }
+        catch
+        {
+            await DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    /// <summary>Stops hourly pruning, then the scheduler, the fetcher and the database. Safe to call twice and after a failed start.</summary>
+    public async ValueTask DisposeAsync()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
+        {
+            return;
+        }
+
+        lock (_lock)
+        {
+            _pruneTimer?.Dispose();
+            _pruneTimer = null;
+        }
+
+        await LastPrune.ConfigureAwait(false);
+        if (_scheduler is { } scheduler)
+        {
+            await scheduler.DisposeAsync().ConfigureAwait(false);
+        }
+
+        _fetcher?.Dispose();
+        if (Database is { } database)
+        {
+            await database.DisposeAsync().ConfigureAwait(false);
+        }
+    }
+
+    // One hourly prune. A failure is counted, never thrown, and the next prune is scheduled either way; the timer is
+    // one-shot and re-armed here, so prunes never overlap.
+    private async Task PruneAsync(TimeProvider time)
+    {
+        try
+        {
+            if (_pruner is { } pruner)
+            {
+                await pruner.PruneAsync(time.GetUtcNow()).ConfigureAwait(false);
+            }
+        }
+#pragma warning disable CA1031 // A failed prune must not stop the app or later prunes; it's counted.
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+#pragma warning restore CA1031
+        {
+            Interlocked.Increment(ref _pruneFailures);
+        }
+
+        lock (_lock)
+        {
+            _pruneTimer?.Change(PruneInterval, Timeout.InfiniteTimeSpan);
+        }
+    }
+}

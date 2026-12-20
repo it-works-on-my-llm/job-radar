@@ -314,7 +314,10 @@
           "Avalonia.Themes.Fluent2": "[12.2.1, )",
           "CommunityToolkit.Mvvm": "[8.4.2, )",
           "JobRadar.Core": "[0.1.0-dev, )",
-          "JobRadar.Data": "[0.1.0-dev, )"
+          "JobRadar.Data": "[0.1.0-dev, )",
+          "JobRadar.Extraction": "[0.1.0-dev, )",
+          "JobRadar.Rating": "[0.1.0-dev, )",
+          "JobRadar.Sources": "[0.1.0-dev, )"
         }
       },
       "jobradar.core": {
@@ -327,6 +330,31 @@
           "SQLite": "[3.54.1, )",
           "SQLitePCLRaw.config.e_sqlite3": "[3.0.5, )"
         }
+      },
+      "jobradar.extraction": {
+        "type": "Project",
+        "dependencies": {
+          "JobRadar.Sources": "[0.1.0-dev, )"
+        }
+      },
+      "jobradar.rating": {
+        "type": "Project",
+        "dependencies": {
+          "JobRadar.Extraction": "[0.1.0-dev, )"
+        }
+      },
+      "jobradar.sources": {
+        "type": "Project",
+        "dependencies": {
+          "AngleSharp": "[1.11.1, )",
+          "JobRadar.Data": "[0.1.0-dev, )"
+        }
+      },
+      "AngleSharp": {
+        "type": "CentralTransitive",
+        "requested": "[1.11.1, )",
+        "resolved": "1.11.1",
+        "contentHash": "BskcFc5NYE33WUoUQyL3xOimeaWRlkV7pSdEfgVal20l9qoS/L1dwDBxug9nGVzWk7FF68HPtHWD6XgjrK1x3w=="
       },
       "Avalonia": {
         "type": "CentralTransitive",
