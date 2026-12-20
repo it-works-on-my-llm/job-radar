@@ -12,7 +12,7 @@ using JobRadar.Sources.Transforms;
 
 // Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening,
 // text normalization and tokenizing, the English language pack, title cleaning and keys, and
-// structured value mappings and fields, and rule-set loading, validation, compiling and matching under Native AOT.
+// structured value mappings and fields, and rule-set loading, validation, compiling, matching and scoring under Native AOT.
 try
 {
     var definitions = BuiltInDefinitions.Load();
@@ -78,6 +78,9 @@ try
     var plan = ScoringPlan.Compile(rules);
     Check(plan.Matcher.Match("Senior C# backend", TextField.Title) is [{ Term: "c#", Start: 7, Length: 2 }, { Term: "backend", Start: 10 }]
         && ScoringPlan.CompanyKey("Acme, Inc.") == "acme inc" && new DecayEvaluator(DecayShape.Gauss, 0, 6, 48, 0.5).Evaluate(102) == 0.0625, "scoring plan");
+    var scored = Scorer.Score(plan, new("C# backend", "", null, null, null, null, null, null, null), DateTimeOffset.UnixEpoch);
+    Check(scored is { Score: 0, Excluded: true, Curated: false, Gap: 50, Knockouts: [{ Id: "k", Evidence.Matches.Count: 2 }], Reasons: ["f"] }
+        && scored.Factors is [{ Type: "textConcepts", Points: 50, Evidence.Matches.Count: 2 }], "scorer");
     var newer = """{ "schemaVersion": 1, "factors": [{ "type": "age", "value": { "fn": "logistic" } }] }"""u8.ToArray();
     Check(Throws(() => RuleSet.Load(newer)).Contains("/factors/0/value/fn", StringComparison.Ordinal), "unknown value function");
 
