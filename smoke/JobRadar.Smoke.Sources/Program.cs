@@ -103,8 +103,8 @@ try
         var id = postings.ListBySource(board).Single().Id;
         var version = await scores.AddRuleSetVersionAsync("Smoke", "{}", DateTimeOffset.UnixEpoch);
         await scores.ActivateRuleSetVersionAsync(version);
-        await scores.SaveScoresAsync(version, [new(id, scored.Score, scored.Curated, ScoreExplanation.StaticPoints(scored), DateTimeOffset.UnixEpoch, ScoreExplanation.Encode(scored))]);
-        Check(scores.GetActiveRuleSet()?.Version == version && scores.GetScore(id, version) is { StaticPoints: 50 } back
+        await scores.SaveScoresAsync(version, [new(id, scored.Score, scored.Curated, scored.Excluded, ScoreExplanation.StaticPoints(scored), DateTimeOffset.UnixEpoch, ScoreExplanation.Encode(scored))]);
+        Check(scores.GetActiveRuleSet()?.Version == version && scores.GetScore(id, version) is { StaticPoints: 50, Excluded: true } back
             && ScoreExplanation.Decode(back.Explanation) is { Excluded: true, Gap: 50, Knockouts: [{ Evidence.Matches: [{ Term: "c#", Start: 0, Length: 2 }, _] }] },
             "score storage");
     }

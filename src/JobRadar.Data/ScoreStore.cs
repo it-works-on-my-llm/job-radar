@@ -6,10 +6,12 @@ namespace JobRadar.Data;
 public sealed record RuleSetVersion(long Version, string Name, string Document);
 
 /// <summary>
-/// A posting's score under one rule-set version. StaticPoints is the sum of the points that don't depend on time;
-/// ScoredAt is the time the score is as of; Explanation is the scorer's encoded result.
+/// A posting's score under one rule-set version. Excluded is true when a knock-out excluded it; StaticPoints is the sum
+/// of the points that don't depend on time; ScoredAt is the time the score is as of; Explanation is the scorer's
+/// encoded result.
 /// </summary>
-public sealed record PostingScore(long PostingId, double Score, bool Curated, double StaticPoints, DateTimeOffset ScoredAt, byte[] Explanation);
+public sealed record PostingScore(
+    long PostingId, double Score, bool Curated, bool Excluded, double StaticPoints, DateTimeOffset ScoredAt, byte[] Explanation);
 
 /// <summary>
 /// Stores rule-set versions and posting scores (migration 0005). Writes go through the writer, each in its own
@@ -71,13 +73,17 @@ public sealed class ScoreStore(WriterService writer, DatabaseReader reader)
     }
 
     /// <summary>A posting's score under <paramref name="version"/>, or null when it has none.</summary>
-    public PostingScore? GetScore(long postingId, long version) =>
-        reader.Read(c => Db.Query(c, $"""
-            SELECT posting_id, score, curated, static_points, scored_at, explanation
+    public PostingScore? GetScore(long postingId, long version) => reader.Read(c => Score(c, postingId, version));
+
+    /// <summary>A posting's score under <paramref name="version"/> as seen on <paramref name="c"/>, or null.</summary>
+    internal static PostingScore? Score(SqliteConnection c, long postingId, long version) =>
+        Db.Query(c, $"""
+            SELECT posting_id, score, curated, excluded, static_points, scored_at, explanation
             FROM posting_score WHERE posting_id = {postingId} AND rule_set_version = {version};
             """, r => new PostingScore(
-                r.GetInt64(0), r.GetDouble(1), r.GetInt64(2) == 1, r.GetDouble(3), DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(4)), (byte[])r.GetValue(5)))
-            .SingleOrDefault());
+                r.GetInt64(0), r.GetDouble(1), r.GetInt64(2) == 1, r.GetInt64(3) == 1, r.GetDouble(4),
+                DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(5)), (byte[])r.GetValue(6)))
+            .SingleOrDefault();
 
     /// <summary>The active rule set as seen on <paramref name="c"/>, for use inside another transaction.</summary>
     internal static RuleSetVersion? ActiveRuleSet(SqliteConnection c) =>
@@ -91,10 +97,10 @@ public sealed class ScoreStore(WriterService writer, DatabaseReader reader)
         {
             var scoredAt = s.ScoredAt.ToUnixTimeSeconds();
             Db.Execute(c, $"""
-                INSERT INTO posting_score (posting_id, rule_set_version, score, curated, static_points, scored_at, explanation)
-                VALUES ({s.PostingId}, {version}, {s.Score}, {s.Curated}, {s.StaticPoints}, {scoredAt}, {s.Explanation})
+                INSERT INTO posting_score (posting_id, rule_set_version, score, curated, excluded, static_points, scored_at, explanation)
+                VALUES ({s.PostingId}, {version}, {s.Score}, {s.Curated}, {s.Excluded}, {s.StaticPoints}, {scoredAt}, {s.Explanation})
                 ON CONFLICT (posting_id, rule_set_version) DO UPDATE SET
-                    score = excluded.score, curated = excluded.curated, static_points = excluded.static_points,
+                    score = excluded.score, curated = excluded.curated, excluded = excluded.excluded, static_points = excluded.static_points,
                     scored_at = excluded.scored_at, explanation = excluded.explanation;
                 """);
         }
