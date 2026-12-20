@@ -14,6 +14,18 @@ public static class RuleSet
     public const int MaxTerms = 50;
     public const int MaxTermTokens = 8;
 
+    private static readonly string[] _workModes = ["remote", "hybrid", "onsite", "unknown"];
+
+    // The value functions each factor type may use.
+    private static readonly Dictionary<Type, string[]> _allowed = new()
+    {
+        [typeof(TextConceptsFactor)] = ["saturation"],
+        [typeof(WorkModeFactor)] = ["table"],
+        [typeof(SalaryFactor)] = ["piecewiseLinear"],
+        [typeof(AgeFactor)] = ["decay", "piecewiseLinear"],
+        [typeof(CompanyListFactor)] = ["boolean"],
+    };
+
     /// <summary>
     /// Reads and validates a rule set, throwing <see cref="InvalidDataException"/> with every problem found. A rule
     /// type or value function this version doesn't know fails with a message that a newer Job Radar is needed.
@@ -184,6 +196,7 @@ public static class RuleSet
                     Add($"{at}/maxPoints", "must be more than 0.");
                 }
 
+                CheckMissing($"{at}/missing", factor.Missing, Add);
                 switch (factor)
                 {
                     case TextConceptsFactor text:
@@ -200,10 +213,38 @@ public static class RuleSet
 
                         CheckWeights($"{at}/fieldWeights", text.FieldWeights, Add);
                         break;
+                    case SalaryFactor salary:
+                        if (salary.Currency is not { Length: 3 } currency || !currency.All(char.IsAsciiLetterUpper))
+                        {
+                            Add($"{at}/currency", "must be a 3-letter uppercase currency code such as USD.");
+                        }
+
+                        if (salary.Bound is null)
+                        {
+                            Add($"{at}/bound", "is missing.");
+                        }
+
+                        break;
                     case CompanyListFactor list:
                         CheckCompanies($"{at}/companies", list.Companies, Add);
                         break;
                 }
+
+                if (factor.Value is null)
+                {
+                    Add($"{at}/value", "is missing.");
+                    continue;
+                }
+
+                var fn = Discriminator(RuleSetJsonContext.Default.ValueFunction, factor.Value.GetType());
+                var allowed = _allowed[factor.GetType()];
+                if (!allowed.Contains(fn))
+                {
+                    var type = Discriminator(RuleSetJsonContext.Default.Factor, factor.GetType());
+                    Add($"{at}/value", $"a {type} factor can't use {fn}; use {string.Join(" or ", allowed)}.");
+                }
+
+                CheckFunction($"{at}/value", factor.Value, factor is WorkModeFactor ? _workModes : null, Add);
             }
 
             if (Math.Abs(total - 100) > 0.01)
@@ -245,6 +286,22 @@ public static class RuleSet
         }
     }
 
+    private static void CheckMissing(string at, MissingPolicy? missing, Action<string, string> add)
+    {
+        if (missing?.Policy is null)
+        {
+            add(missing is null ? at : $"{at}/policy", "is missing.");
+        }
+        else if (missing.Value is not null && missing.Policy == MissingMode.Penalize)
+        {
+            add($"{at}/value", "is only allowed with the neutral policy.");
+        }
+        else if (missing.Value is { } neutral && !Unit(neutral))
+        {
+            add($"{at}/value", "must be from 0 to 1.");
+        }
+    }
+
     private static void CheckWeights(string at, FieldWeights? weights, Action<string, string> add)
     {
         if (weights is null)
@@ -268,6 +325,101 @@ public static class RuleSet
             add(at, "needs a weight above 0 for title or description.");
         }
     }
+
+    private static void CheckFunction(string at, ValueFunction fn, string[]? keys, Action<string, string> add)
+    {
+        switch (fn)
+        {
+            case PiecewiseLinearFunction { Points: var points }:
+                if (points is not { Count: >= 2 and <= 32 })
+                {
+                    add($"{at}/points", "must have 2 to 32 points.");
+                    break;
+                }
+
+                double? previous = null;
+                for (var j = 0; j < points.Count; j++)
+                {
+                    if (points[j] is not [var x, var y])
+                    {
+                        add($"{at}/points/{j}", "must be [x, y].");
+                        continue;
+                    }
+
+                    if (!Unit(y))
+                    {
+                        add($"{at}/points/{j}", "y must be from 0 to 1.");
+                    }
+
+                    if (x <= previous)
+                    {
+                        add($"{at}/points/{j}", "x must be greater than the previous point's x.");
+                    }
+
+                    previous = x;
+                }
+
+                break;
+            case DecayFunction decay:
+                if (decay.Shape is null)
+                {
+                    add($"{at}/shape", "is missing.");
+                }
+
+                if (decay.Origin is null)
+                {
+                    add($"{at}/origin", "is missing.");
+                }
+
+                if (decay.Offset is not >= 0.0)
+                {
+                    add($"{at}/offset", "must be 0 or more.");
+                }
+
+                if (decay.Scale is not > 0.0)
+                {
+                    add($"{at}/scale", "must be more than 0.");
+                }
+
+                if (decay.Decay is not (> 0.0 and < 1.0))
+                {
+                    add($"{at}/decay", "must be between 0 and 1, not either.");
+                }
+
+                break;
+            case TableFunction table:
+                if (table.Values is null)
+                {
+                    add($"{at}/values", "is missing.");
+                }
+
+                foreach (var (key, value) in table.Values ?? new Dictionary<string, double>())
+                {
+                    var where = $"{at}/values/{key.Replace("~", "~0", StringComparison.Ordinal).Replace("/", "~1", StringComparison.Ordinal)}";
+                    if (keys is not null && !keys.Contains(key))
+                    {
+                        add(where, $"isn't a key this factor knows; use {string.Join(", ", keys)}.");
+                    }
+
+                    if (!Unit(value))
+                    {
+                        add(where, "must be from 0 to 1.");
+                    }
+                }
+
+                if (table.Default is not { } fallback || !Unit(fallback))
+                {
+                    add($"{at}/default", "must be from 0 to 1.");
+                }
+
+                break;
+            case SaturationFunction { K: not > 0.0 }:
+                add($"{at}/k", "must be more than 0.");
+                break;
+        }
+    }
+
+    private static bool Unit(double value) => value is >= 0.0 and <= 1.0;
 
     // A rule type or value function this version doesn't know means a newer document, so it gets its own message.
     private static List<string> CheckKinds(JsonElement root)
@@ -321,4 +473,10 @@ public static class RuleSet
 
         return errors;
     }
+
+    // Every type passed here is a derived type registered with [JsonDerivedType] and a string discriminator.
+    private static string Discriminator(JsonTypeInfo info, Type type) =>
+        info.PolymorphismOptions?.DerivedTypes.FirstOrDefault(d => d.DerivedType == type).TypeDiscriminator is string name
+            ? name
+            : throw new InvalidOperationException($"{type.Name} has no type discriminator.");
 }
