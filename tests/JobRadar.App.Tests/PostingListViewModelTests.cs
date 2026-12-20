@@ -48,12 +48,24 @@ public sealed class PostingListViewModelTests : IAsyncLifetime
 
         var rows = (await Loaded(PostingView.All)).Rows.ToDictionary(r => r.Id);
 
-        Assert.Equal(("81", "Example Co, Berlin, Remote", "3 h", PostingState.New), (rows[scored].ScoreText, rows[scored].Details, rows[scored].Age, rows[scored].State));
+        Assert.Equal(("80", "Example Co, Berlin, Remote", "3 h", PostingState.New), (rows[scored].ScoreText, rows[scored].Details, rows[scored].Age, rows[scored].State));
         Assert.Equal(("\u2014", "Example Co", "2 d"), (rows[old].ScoreText, rows[old].Details, rows[old].Age));
         Assert.Equal((true, false, "20 min"), (rows[excluded].Excluded, rows[scored].Excluded, rows[excluded].Age));
-        Assert.Equal("Widget Engineer, Example Co, score 81, New", rows[scored].AccessibleName);
+        Assert.Equal("Widget Engineer, Example Co, score 80, New", rows[scored].AccessibleName);
         Assert.Equal("Gadget Engineer, Example Co, unscored, New", rows[old].AccessibleName);
         Assert.Equal("Gizmo Engineer, Example Co, score 10, New, excluded", rows[excluded].AccessibleName);
+    }
+
+    [Theory]
+    [InlineData(59.96, "59")]
+    [InlineData(87.43, "87")]
+    [InlineData(100, "100")]
+    [InlineData(0, "0")]
+    public void ScoresRoundDown(double score, string shown)
+    {
+        var item = new PostingListItem(1, 1, "Widget Engineer", null, null, null, Seed.Now, null, false, false, score, false, false, PostingState.New);
+
+        Assert.Equal(shown, new PostingRowViewModel(item, Seed.Now).ScoreText);
     }
 
     [AvaloniaFact]

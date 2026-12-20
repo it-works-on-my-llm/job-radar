@@ -15,7 +15,8 @@ public sealed partial class PostingRowViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(item);
         Item = item;
         State = item.State;
-        ScoreText = item.Score is { } score ? Math.Round(score, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.CurrentCulture) : Unscored;
+        // Rounded down, so a shown score is never above the real one and a row reading at or above the threshold is Curated.
+        ScoreText = item.Score is { } score ? Math.Floor(score).ToString("0", CultureInfo.CurrentCulture) : Unscored;
         Age = AgeText(now - (item.EffectiveAt ?? item.FirstSeenAt));
         Details = string.Join(", ", new[] { item.Company, item.FirstLocation, Workplace(item.Workplace) }.Where(s => !string.IsNullOrEmpty(s)));
     }
