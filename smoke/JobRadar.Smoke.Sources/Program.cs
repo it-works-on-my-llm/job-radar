@@ -15,7 +15,7 @@ using Microsoft.Data.Sqlite;
 // Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening,
 // text normalization and tokenizing, the English language pack, title cleaning and keys, and
 // structured value mappings and fields, and rule-set loading, validation, compiling, matching and scoring, and
-// migrations and score storage on a real database, under Native AOT.
+// migrations, score storage and the embedded starter rules, under Native AOT.
 try
 {
     var definitions = BuiltInDefinitions.Load();
@@ -84,6 +84,10 @@ try
     var scored = Scorer.Score(plan, new("C# backend", "", null, null, null, null, null, null, null), DateTimeOffset.UnixEpoch);
     Check(scored is { Score: 0, Excluded: true, Curated: false, Gap: 50, Knockouts: [{ Id: "k", Evidence.Matches.Count: 2 }], Reasons: ["f"] }
         && scored.Factors is [{ Type: "textConcepts", Points: 50, Evidence.Matches.Count: 2 }], "scorer");
+
+    // The embedded starter rules: a fresh hybrid posting with no salary scores 40 + 17.5 + 6 + 0.
+    var starter = Scorer.Score(ScoringPlan.Compile(DefaultRuleSet.Load()), new("Engineer", "", null, "hybrid", null, null, null, null, DateTimeOffset.UnixEpoch), DateTimeOffset.UnixEpoch);
+    Check(starter is { Score: 63.5, Curated: true, Factors.Count: 4 }, "starter rules");
 
     // Every migration on a fresh database, then one score saved and read back through the stores.
     var folder = Directory.CreateTempSubdirectory("jobradar-smoke-");

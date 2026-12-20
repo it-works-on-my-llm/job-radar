@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "name": "Starter",
+  "threshold": 60,
+  "concepts": [
+    {
+      "id": "pay-and-benefits",
+      "terms": [
+        "salary range", "pay range", "compensation range", "health insurance", "medical insurance", "dental insurance",
+        "paid time off", "pto", "parental leave", "pension", "retirement plan", "stock options", "flexible hours",
+        "flexible schedule", "learning budget"
+      ]
+    }
+  ],
+  "knockouts": [],
+  "factors": [
+    {
+      "type": "age", "id": "fresh", "maxPoints": 40,
+      "value": { "fn": "decay", "shape": "exp", "origin": 0, "offset": 6, "scale": 48, "decay": 0.5 },
+      "missing": { "policy": "neutral" }
+    },
+    {
+      "type": "workMode", "id": "mode", "maxPoints": 25,
+      "value": { "fn": "table", "values": { "remote": 1, "hybrid": 0.7, "onsite": 0.4, "unknown": 0.5 }, "default": 0.5 },
+      "missing": { "policy": "neutral" }
+    },
+    {
+      "type": "salary", "id": "pay", "maxPoints": 15, "currency": "USD", "bound": "mid",
+      "value": { "fn": "piecewiseLinear", "points": [[40000, 0], [80000, 0.6], [150000, 1]] },
+      "missing": { "policy": "neutral" }
+    },
+    {
+      "type": "textConcepts", "id": "benefits", "maxPoints": 20, "concepts": ["pay-and-benefits"], "fieldWeights": { "title": 1, "description": 1 },
+      "value": { "fn": "saturation", "k": 2 },
+      "missing": { "policy": "neutral" }
+    }
+  ]
+}
