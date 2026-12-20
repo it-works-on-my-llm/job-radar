@@ -29,5 +29,6 @@
 
   <ItemGroup>
     <ProjectReference Include="../JobRadar.Core/JobRadar.Core.csproj" />
+    <ProjectReference Include="../JobRadar.Data/JobRadar.Data.csproj" />
   </ItemGroup>
 </Project>

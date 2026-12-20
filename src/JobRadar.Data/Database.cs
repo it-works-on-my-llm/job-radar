@@ -6,7 +6,6 @@ namespace JobRadar.Data;
 /// </summary>
 public sealed class Database : IAsyncDisposable
 {
-    private const UnixFileMode PrivateFolder = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private const UnixFileMode PrivateFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
     private Database(string path, WriterService writer)
@@ -34,8 +33,8 @@ public sealed class Database : IAsyncDisposable
         var backups = System.IO.Path.Join(folder, "backups");
         var path = System.IO.Path.Join(folder, "jobradar.db");
 
-        CreatePrivateFolder(folder);
-        CreatePrivateFolder(backups);
+        AppPaths.CreatePrivateFolder(folder);
+        AppPaths.CreatePrivateFolder(backups);
         CreatePrivateFile(path);
         Migrator.Migrate(path, backups, time.GetUtcNow());
         return new Database(path, new WriterService(path, time));
@@ -45,22 +44,6 @@ public sealed class Database : IAsyncDisposable
 
     // On Windows the folders and file inherit %LOCALAPPDATA%'s ACL, which only gives the user
     // (plus SYSTEM and Administrators) access, so no extra permissions are set there.
-    private static void CreatePrivateFolder(string folder)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            Directory.CreateDirectory(folder);
-        }
-        else if (Directory.Exists(folder))
-        {
-            File.SetUnixFileMode(folder, PrivateFolder);
-        }
-        else
-        {
-            Directory.CreateDirectory(folder, PrivateFolder);
-        }
-    }
-
     /// <summary>
     /// Creates an empty database file as 0600 before SQLite opens it (SQLite gives the -wal and
     /// -shm files the same mode), or tightens an existing one. An empty file is a new database.
