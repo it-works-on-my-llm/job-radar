@@ -8,6 +8,13 @@
         Width="900"
         Height="600">
   <DockPanel Margin="16">
+    <TextBlock x:Name="StatusText"
+               DockPanel.Dock="Bottom"
+               Margin="0,12,0,0"
+               TextWrapping="Wrap"
+               Text="{Binding Status}"
+               AutomationProperties.Name="Status"
+               AutomationProperties.LiveSetting="Polite" />
     <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">
       <SelectableTextBlock x:Name="SummaryText" TextWrapping="Wrap">
         <Run Text="{Binding Title}" FontWeight="Bold" />
