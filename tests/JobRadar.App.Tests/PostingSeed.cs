@@ -73,14 +73,14 @@ internal sealed class PostingSeed : IAsyncDisposable
 
     public async Task<long> Add(
         string title, DateTimeOffset at, double? score = null, bool curated = false, bool excluded = false, string company = "Example Co",
-        string? location = "Berlin", int workplace = 1, string? url = null)
+        string? location = "Berlin", int workplace = 1, byte[]? explanation = null, string? url = null)
     {
         var n = ++_jobs;
         await Postings.IngestAsync(_source, [Incoming(n, title, at, company, location, workplace, url)], false, at);
         var id = Postings.ListBySource(_source).Single(p => p.SourceJobId == n.ToString(CultureInfo.InvariantCulture)).Id;
         if (score is { } value)
         {
-            await Scores.SaveScoresAsync(_version, [new(id, value, curated, excluded, value, at, "{}"u8.ToArray())]);
+            await Scores.SaveScoresAsync(_version, [new(id, value, curated, excluded, value, at, explanation ?? "{}"u8.ToArray())]);
         }
 
         return id;

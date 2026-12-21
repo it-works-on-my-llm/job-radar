@@ -84,6 +84,38 @@
             <Run Text="&#183;" />
             <Run Text="{Binding Row.State, FallbackValue=''}" />
           </TextBlock>
+          <Panel x:Name="ScoreBar" Width="320" Height="16" HorizontalAlignment="Left"
+                 IsVisible="{Binding Content.IsScored, FallbackValue=False}" AutomationProperties.Name="{Binding Content.BarName, FallbackValue=''}">
+            <Border x:Name="ScoreTrack" Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
+            <ItemsControl x:Name="ScoreSegments" ItemsSource="{Binding Content.Segments, FallbackValue={x:Null}}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ScoreSegment">
+                  <Border Width="{Binding Width}" Height="16" Background="{DynamicResource SystemAccentColor}" BorderBrush="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderThickness="0,0,1,0" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Canvas>
+              <Rectangle x:Name="ThresholdMarker" Canvas.Left="{Binding Content.ThresholdLeft, FallbackValue=0}" Width="2" Height="16" Fill="{DynamicResource TextFillColorPrimaryBrush}" />
+            </Canvas>
+          </Panel>
+          <TextBlock x:Name="DetailVerdict" Text="{Binding Content.Verdict, FallbackValue=''}" TextWrapping="Wrap" />
+          <ItemsControl x:Name="FactorList" ItemsSource="{Binding Content.Factors, FallbackValue={x:Null}}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:FactorLine">
+                <TextBlock TextWrapping="Wrap">
+                  <Run Text="{Binding Name}" FontWeight="SemiBold" />
+                  <Run Text="{Binding Points}" />
+                  <Run Text="{Binding Evidence}" FontStyle="Italic" />
+                </TextBlock>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <ItemsControl x:Name="KnockoutList" ItemsSource="{Binding Content.Knockouts, FallbackValue={x:Null}}" />
           <Button x:Name="OpenOriginalButton" Content="Open original" Command="{Binding OpenOriginalCommand}"
                   IsVisible="{Binding Content.Original, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
           <StackPanel x:Name="OpenConfirm" Spacing="6" IsVisible="{Binding PendingOpen, Converter={x:Static ObjectConverters.IsNotNull}}">
