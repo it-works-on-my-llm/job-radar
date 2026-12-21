@@ -125,7 +125,19 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
     /// id, so a posting the scorer leaves out is passed over rather than read again. The run stops after a batch smaller
     /// than <paramref name="batchSize"/>. Cancellation is checked between batches; committed batches stay.
     /// </summary>
-    public async Task<int> ScoreUnscoredAsync(ScorePostings score, DateTimeOffset asOf, int batchSize = 1000, CancellationToken cancellationToken = default)
+    public Task<int> ScoreUnscoredAsync(ScorePostings score, DateTimeOffset asOf, int batchSize = 1000, CancellationToken cancellationToken = default) =>
+        ScoreBatchesAsync(score, asOf, batchSize, unscoredOnly: true, cancellationToken);
+
+    /// <summary>
+    /// Scores every stored posting, open or closed, under the active rule set as of <paramref name="asOf"/>, replacing
+    /// any score it already has, and returns the number of scores written. Batches, order, cancellation and the stop
+    /// rule are as in <see cref="ScoreUnscoredAsync"/>, so age-dependent scores can be brought up to date.
+    /// </summary>
+    public Task<int> ScoreAllAsync(ScorePostings score, DateTimeOffset asOf, int batchSize = 1000, CancellationToken cancellationToken = default) =>
+        ScoreBatchesAsync(score, asOf, batchSize, unscoredOnly: false, cancellationToken);
+
+    // The scoring loop both share: keyset by id, one writer transaction per batch, cancellation between batches.
+    private async Task<int> ScoreBatchesAsync(ScorePostings score, DateTimeOffset asOf, int batchSize, bool unscoredOnly, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(score);
         ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
@@ -143,7 +155,8 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
 
                 var ids = Db.Query(c, $"""
                     SELECT p.id FROM posting p
-                    WHERE p.id > {from} AND NOT EXISTS (SELECT 1 FROM posting_score s WHERE s.posting_id = p.id AND s.rule_set_version = {rules.Version})
+                    WHERE p.id > {from}
+                      AND (NOT {unscoredOnly} OR NOT EXISTS (SELECT 1 FROM posting_score s WHERE s.posting_id = p.id AND s.rule_set_version = {rules.Version}))
                     ORDER BY p.id LIMIT {batchSize};
                     """, r => r.GetInt64(0));
                 if (ids.Count == 0)
