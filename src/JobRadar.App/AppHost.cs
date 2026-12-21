@@ -12,7 +12,8 @@ namespace JobRadar.App;
 /// </summary>
 public sealed class AppHost : IAsyncDisposable
 {
-    public static readonly TimeSpan PruneInterval = TimeSpan.FromHours(1);
+    /// <summary>How often stored postings are pruned and then rescored as of the time.</summary>
+    public static readonly TimeSpan HourlyInterval = TimeSpan.FromHours(1);
 
     private readonly Func<TimeProvider, HttpFetcher> _createFetcher;
     private readonly IngestScorer _scorer;
@@ -20,11 +21,12 @@ public sealed class AppHost : IAsyncDisposable
     private HttpFetcher? _fetcher;
     private FetchScheduler? _scheduler;
     private Pruner? _pruner;
-    private ITimer? _pruneTimer;
+    private ITimer? _hourlyTimer;
     private int _started;
     private int _disposed;
     private int _skippedPostings;
     private int _pruneFailures;
+    private int _rescoreFailures;
 
     public AppHost()
         : this(time => new HttpFetcher(time: time))
@@ -38,7 +40,7 @@ public sealed class AppHost : IAsyncDisposable
         _scorer = new IngestScorer(_ => Interlocked.Increment(ref _skippedPostings));
     }
 
-    /// <summary>Raised on the thread pool after each board's run has been ingested.</summary>
+    /// <summary>Raised on the thread pool after each board's run has been ingested and after each hourly run.</summary>
     public event EventHandler? PostingsChanged;
 
     /// <summary>The open database, once <see cref="StartAsync"/> has opened it.</summary>
@@ -58,15 +60,18 @@ public sealed class AppHost : IAsyncDisposable
     /// <summary>Hourly prunes that failed; a failure doesn't stop the next one.</summary>
     public int PruneFailures => Volatile.Read(ref _pruneFailures);
 
+    /// <summary>Hourly rescores that failed; a failure doesn't stop the next one.</summary>
+    public int RescoreFailures => Volatile.Read(ref _rescoreFailures);
+
     /// <summary>The fetch scheduler, once started.</summary>
     internal FetchScheduler? Scheduler => _scheduler;
 
-    /// <summary>The latest hourly prune, for tests to wait on.</summary>
-    internal Task LastPrune { get; private set; } = Task.CompletedTask;
+    /// <summary>The latest hourly run, for tests to wait on.</summary>
+    internal Task LastHourlyRun { get; private set; } = Task.CompletedTask;
 
     /// <summary>
-    /// Opens the database (backing up and migrating it), installs the starter rules, scores stored postings without a
-    /// score under the active rules, prunes, then starts fetching and hourly pruning, reporting each step. The caller
+    /// Opens the database (backing up and migrating it), installs the starter rules, scores every stored posting under
+    /// the active rules as of now, prunes, then starts fetching and the hourly prune and rescore, reporting each step. The caller
     /// runs it off the UI thread. A <see cref="SchemaTooNewException"/> propagates as is, with the file untouched;
     /// anything else propagates after what was opened is shut down.
     /// </summary>
@@ -92,7 +97,7 @@ public sealed class AppHost : IAsyncDisposable
             await DefaultRuleSet.EnsureInstalledAsync(scores, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
 
             progress?.Report("Scoring stored postings");
-            await postings.ScoreUnscoredAsync(_scorer.Score, time.GetUtcNow(), cancellationToken: cancellationToken).ConfigureAwait(false);
+            await postings.ScoreAllAsync(_scorer.Score, time.GetUtcNow(), cancellationToken: cancellationToken).ConfigureAwait(false);
 
             progress?.Report("Pruning old postings");
             _pruner = new Pruner(database.Writer);
@@ -110,7 +115,7 @@ public sealed class AppHost : IAsyncDisposable
             scheduler.Start();
             lock (_lock)
             {
-                _pruneTimer = time.CreateTimer(_ => StartPrune(time), null, PruneInterval, Timeout.InfiniteTimeSpan);
+                _hourlyTimer = time.CreateTimer(_ => StartHourlyRun(time), null, HourlyInterval, Timeout.InfiniteTimeSpan);
             }
         }
         catch
@@ -120,7 +125,7 @@ public sealed class AppHost : IAsyncDisposable
         }
     }
 
-    /// <summary>Stops hourly pruning, then the scheduler, the fetcher and the database. Safe to call twice and after a failed start.</summary>
+    /// <summary>Stops the hourly run, then the scheduler, the fetcher and the database. Safe to call twice and after a failed start.</summary>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 1)
@@ -128,16 +133,16 @@ public sealed class AppHost : IAsyncDisposable
             return;
         }
 
-        // Under the lock a timer callback takes, so no prune can start after the last one is read here.
-        Task lastPrune;
+        // Under the lock a timer callback takes, so no hourly run can start after the last one is read here.
+        Task lastRun;
         lock (_lock)
         {
-            _pruneTimer?.Dispose();
-            _pruneTimer = null;
-            lastPrune = LastPrune;
+            _hourlyTimer?.Dispose();
+            _hourlyTimer = null;
+            lastRun = LastHourlyRun;
         }
 
-        await lastPrune.ConfigureAwait(false);
+        await lastRun.ConfigureAwait(false);
         if (_scheduler is { } scheduler)
         {
             await scheduler.DisposeAsync().ConfigureAwait(false);
@@ -150,22 +155,23 @@ public sealed class AppHost : IAsyncDisposable
         }
     }
 
-    // The hourly timer's callback: starts a prune unless disposal has begun. Disposal sets its flag before taking this
-    // lock, so a prune either starts before disposal reads the last one or doesn't start at all.
-    private void StartPrune(TimeProvider time)
+    // The hourly timer's callback: starts a run unless disposal has begun. Disposal sets its flag before taking this
+    // lock, so a run either starts before disposal reads the last one or doesn't start at all.
+    private void StartHourlyRun(TimeProvider time)
     {
         lock (_lock)
         {
             if (Volatile.Read(ref _disposed) == 0)
             {
-                LastPrune = PruneAsync(time);
+                LastHourlyRun = HourlyRunAsync(time);
             }
         }
     }
 
-    // One hourly prune. A failure is counted, never thrown, and the next prune is scheduled either way; the timer is
-    // one-shot and re-armed here, so prunes never overlap.
-    private async Task PruneAsync(TimeProvider time)
+    // One hourly run: prune, then rescore every stored posting as of now, so scores that depend on age stay current,
+    // then tell the lists. Each failure is counted, never thrown, and doesn't skip the other step; the timer is one-shot
+    // and re-armed here, so runs, and the prunes and rescores in them, never overlap.
+    private async Task HourlyRunAsync(TimeProvider time)
     {
         try
         {
@@ -174,16 +180,31 @@ public sealed class AppHost : IAsyncDisposable
                 await pruner.PruneAsync(time.GetUtcNow()).ConfigureAwait(false);
             }
         }
-#pragma warning disable CA1031 // A failed prune must not stop the app or later prunes; it's counted.
+#pragma warning disable CA1031 // A failed prune must not stop the app or later runs; it's counted.
         catch (Exception exception) when (exception is not OutOfMemoryException)
 #pragma warning restore CA1031
         {
             Interlocked.Increment(ref _pruneFailures);
         }
 
+        try
+        {
+            if (Postings is { } postings)
+            {
+                await postings.ScoreAllAsync(_scorer.Score, time.GetUtcNow()).ConfigureAwait(false);
+            }
+        }
+#pragma warning disable CA1031 // A failed rescore must not stop the app or later runs; it's counted.
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+#pragma warning restore CA1031
+        {
+            Interlocked.Increment(ref _rescoreFailures);
+        }
+
+        PostingsChanged?.Invoke(this, EventArgs.Empty);
         lock (_lock)
         {
-            _pruneTimer?.Change(PruneInterval, Timeout.InfiniteTimeSpan);
+            _hourlyTimer?.Change(HourlyInterval, Timeout.InfiniteTimeSpan);
         }
     }
 }

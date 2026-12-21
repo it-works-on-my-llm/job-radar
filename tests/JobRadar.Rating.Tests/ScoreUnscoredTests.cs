@@ -95,6 +95,28 @@ public sealed class ScoreUnscoredTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ScoreAllReplacesEveryScoreAcrossSeveralBatches()
+    {
+        var version = await DefaultRuleSet.EnsureInstalledAsync(_scores, _t0, Ct) ?? throw new InvalidOperationException("Not installed.");
+        var source = await Source();
+        await Ingest(source, false, scored: true, "A", "B", "C");
+        await Ingest(source, false, scored: false, "D", "E");
+        var batches = new List<int>();
+
+        var written = await _postings.ScoreAllAsync(
+            (rules, postings, asOf) =>
+            {
+                batches.Add(postings.Count);
+                return _scorer.Score(rules, postings, asOf);
+            },
+            _asOf, batchSize: 2, Ct);
+
+        Assert.Equal(5, written);
+        Assert.Equal([2, 2, 1], batches);
+        Assert.All(_postings.ListBySource(source), r => Assert.Equal(_asOf, _scores.GetScore(r.Id, version)?.ScoredAt));
+    }
+
+    [Fact]
     public async Task APostingTheScorerSkipsDoesNotStopTheRun()
     {
         var version = await DefaultRuleSet.EnsureInstalledAsync(_scores, _t0, Ct) ?? throw new InvalidOperationException("Not installed.");

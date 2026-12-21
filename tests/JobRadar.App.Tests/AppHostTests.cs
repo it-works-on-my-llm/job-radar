@@ -102,14 +102,69 @@ public sealed class AppHostTests : IDisposable
         await postings.IngestAsync(board, [new(1, "1", "Widget Engineer", "https://jobs.example.com/1", null, null)], false, _time.GetUtcNow().AddDays(-8), cancellationToken: Ct);
         Execute("CREATE TRIGGER no_prune BEFORE DELETE ON posting BEGIN SELECT RAISE(ABORT, 'no'); END;");
 
-        _time.Advance(AppHost.PruneInterval);
-        await host.LastPrune;
+        _time.Advance(AppHost.HourlyInterval);
+        await host.LastHourlyRun;
         Assert.Equal((1, 1), (host.PruneFailures, postings.ListBySource(board).Count));
 
         Execute("DROP TRIGGER no_prune;");
-        _time.Advance(AppHost.PruneInterval);
-        await host.LastPrune;
+        _time.Advance(AppHost.HourlyInterval);
+        await host.LastHourlyRun;
         Assert.Equal((1, 0), (host.PruneFailures, postings.ListBySource(board).Count));
+    }
+
+    [Fact]
+    public async Task AFreshRemotePostingLeavesCuratedOnceTheHourlyRunSeesItsAge()
+    {
+        var id = await SeedRemotePosting(_time.GetUtcNow());
+        await using var host = Host();
+        await host.StartAsync(_folder, _time, null, Ct);
+        Assert.Equal((71d, true), Score(host, id));
+        var changed = 0;
+        host.PostingsChanged += (_, _) => Interlocked.Increment(ref changed);
+
+        _time.Advance(TimeSpan.FromHours(54));
+        await host.LastHourlyRun;
+
+        Assert.Equal((51d, false), Score(host, id));
+        Assert.Equal((1, 0, 0), (Volatile.Read(ref changed), host.RescoreFailures, host.PruneFailures));
+    }
+
+    [Fact]
+    public async Task StartingAfterALongGapRescoresStaleScores()
+    {
+        var id = await SeedRemotePosting(_time.GetUtcNow());
+        await using (var first = Host())
+        {
+            await first.StartAsync(_folder, _time, null, Ct);
+            Assert.Equal((71d, true), Score(first, id));
+        }
+
+        // The app was closed meanwhile, so no hourly run saw the posting age.
+        var later = new ManualTime();
+        later.Advance(TimeSpan.FromHours(54));
+        await using var host = Host();
+        await host.StartAsync(_folder, later, null, Ct);
+
+        Assert.Equal((51d, false), Score(host, id));
+    }
+
+    [Fact]
+    public async Task AFailedRescoreIsCountedAndTheNextHourStillRuns()
+    {
+        var id = await SeedRemotePosting(_time.GetUtcNow());
+        await using var host = Host();
+        await host.StartAsync(_folder, _time, null, Ct);
+        Execute("CREATE TRIGGER no_rescore BEFORE UPDATE ON posting_score BEGIN SELECT RAISE(ABORT, 'no'); END;");
+
+        _time.Advance(TimeSpan.FromHours(54));
+        await host.LastHourlyRun;
+        Assert.Equal((1, 71d), (host.RescoreFailures, Score(host, id).Score));
+
+        Execute("DROP TRIGGER no_rescore;");
+        _time.Advance(AppHost.HourlyInterval);
+        await host.LastHourlyRun;
+        var version = host.Scores?.GetActiveRuleSet()?.Version ?? 0;
+        Assert.Equal((1, _time.GetUtcNow(), false), (host.RescoreFailures, host.Scores?.GetScore(id, version)?.ScoredAt, Score(host, id).Curated));
     }
 
     [Fact]
@@ -145,6 +200,23 @@ public sealed class AppHostTests : IDisposable
     }
 
     private AppHost Host() => new(_ => new HttpFetcher(_stub));
+
+    private static (double Score, bool Curated) Score(AppHost host, long id)
+    {
+        var version = host.Scores?.GetActiveRuleSet()?.Version ?? throw new InvalidOperationException("No active rule set.");
+        var score = host.Scores.GetScore(id, version) ?? throw new InvalidOperationException("Not scored.");
+        return (Math.Round(score.Score, 2), score.Curated);
+    }
+
+    // A remote posting first seen and effective at the given time, stored before the host starts and not yet scored.
+    private Task<long> SeedRemotePosting(DateTimeOffset at) => Before(async (sources, postings) =>
+    {
+        var board = await sources.AddSourceAsync("greenhouse", "example-co", null, Ct);
+        var fields = new PostingFields(
+            "Widget Engineer", null, null, null, null, "Example Co", null, null, 1, null, null, null, null, null, null, at.ToUnixTimeSeconds(), null, null, null);
+        await postings.IngestAsync(board, [new(1, "1", "Widget Engineer", "https://jobs.example.com/1", null, null, fields)], false, at, cancellationToken: Ct);
+        return postings.ListBySource(board).Single().Id;
+    });
 
     private async Task<T> Before<T>(Func<SourceStore, PostingStore, Task<T>> seed)
     {
