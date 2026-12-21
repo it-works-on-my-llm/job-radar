@@ -7,8 +7,8 @@ using Avalonia.VisualTree;
 namespace JobRadar.App.Views;
 
 /// <summary>
-/// Keys are command bindings in the XAML, except what moves focus, which is the view's job: Ctrl+F, Escape, and keeping
-/// focus in the list when a reload replaces its rows.
+/// Keys are command bindings in the XAML, except what moves focus, which is the view's job: Ctrl+F, Escape, Ctrl+Tab and
+/// Ctrl+Shift+Tab between the tabs, and keeping focus in the list when a reload replaces its rows.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -32,7 +32,13 @@ public sealed partial class MainWindow : Window
     protected override void OnKeyDown(KeyEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
-        if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
+        if (e.Key == Key.Tab && e.KeyModifiers is KeyModifiers.Control or (KeyModifiers.Control | KeyModifiers.Shift))
+        {
+            var step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? Tabs.ItemCount - 1 : 1;
+            Tabs.SelectedIndex = (Tabs.SelectedIndex + step) % Tabs.ItemCount;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
         {
             e.Handled = SearchBox.Focus(NavigationMethod.Tab);
         }

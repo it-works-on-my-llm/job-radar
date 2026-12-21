@@ -49,6 +49,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
         set => Choose(value, PostingView.Curated);
     }
 
+    /// <summary>The Sources page, null until the data is open.</summary>
+    [ObservableProperty]
+    public partial SourcesViewModel? Sources { get; private set; }
+
     /// <summary>Filters the list on show as it's typed.</summary>
     [ObservableProperty]
     public partial string Search { get; set; } = "";
@@ -84,8 +88,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    /// <summary>Shows the stored postings once the data is open, starting with All.</summary>
-    public Task ShowAsync(PostingData data)
+    /// <summary>Shows the stored postings once the data is open, starting with All, and the boards when given.</summary>
+    public Task ShowAsync(PostingData data, SourcesData? sources = null)
     {
         ArgumentNullException.ThrowIfNull(data);
         (_all, _curated) = (new(PostingView.All, data, _time), new(PostingView.Curated, data, _time));
@@ -95,11 +99,22 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _curated.PropertyChanged += OnListChanged;
         Detail = new(data.ReadDetail, uri => OpenUri(uri));
         Current = CurrentView == PostingView.All ? _all : _curated;
+        if (sources is not null)
+        {
+            Sources = new(sources, _time);
+            Sources.WriteFailed += OnWriteFailed;
+            return Task.WhenAll(Current.ReloadAsync(), Sources.ReloadAsync());
+        }
+
         return Current.ReloadAsync();
     }
 
-    /// <summary>Reloads the list on show after a fetch run. Safe on any thread: it posts to the UI thread.</summary>
-    public void OnPostingsChanged() => Dispatcher.UIThread.Post(() => { _ = Current?.ReloadAsync(); });
+    /// <summary>Reloads the list on show and the boards after a fetch run. Safe on any thread: it posts to the UI thread.</summary>
+    public void OnPostingsChanged() => Dispatcher.UIThread.Post(() =>
+    {
+        _ = Current?.ReloadAsync();
+        _ = Sources?.ReloadAsync();
+    });
 
     /// <summary>Shows <paramref name="view"/>, filtered by the current search, and reloads it.</summary>
     public Task SwitchTo(PostingView view)
