@@ -18,6 +18,7 @@ public sealed class AppHost : IAsyncDisposable
     private readonly Func<TimeProvider, HttpFetcher> _createFetcher;
     private readonly IngestScorer _scorer;
     private readonly Lock _lock = new();
+    private readonly IReadOnlyDictionary<string, CompiledDefinition> _definitions = BuiltInDefinitions.Load();
     private HttpFetcher? _fetcher;
     private FetchScheduler? _scheduler;
     private Pruner? _pruner;
@@ -106,7 +107,7 @@ public sealed class AppHost : IAsyncDisposable
             progress?.Report("Starting fetching");
             var fetcher = _fetcher = _createFetcher(time);
             var ingest = new PostingIngest(postings, time, PostingExtractor.Extract, _scorer.Score);
-            var runner = new SourceRunner(sources, fetcher, BuiltInDefinitions.Load(), async (source, run, token) =>
+            var runner = new SourceRunner(sources, fetcher, _definitions, async (source, run, token) =>
             {
                 await ingest.OnRunAsync(source, run, token).ConfigureAwait(false);
                 PostingsChanged?.Invoke(this, EventArgs.Empty);
@@ -124,6 +125,43 @@ public sealed class AppHost : IAsyncDisposable
             throw;
         }
     }
+
+    /// <summary>
+    /// Adds the board a pasted address, or a key with its definition id, names, and starts fetching it right away. A board
+    /// already tracked under the same definition and key is returned unchanged, and input that isn't a board is
+    /// rejected with a plain reason. Only after <see cref="StartAsync"/>; the store reads run off the calling thread.
+    /// </summary>
+    public async Task<AddBoardResult> AddBoardAsync(string text, string? definitionId, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var (sources, scheduler) = (Sources, _scheduler);
+        if (sources is null || scheduler is null)
+        {
+            throw new InvalidOperationException("The app host hasn't started.");
+        }
+
+        var board = BoardInput.Parse(text, definitionId, _definitions);
+        if (!board.IsBoard)
+        {
+            return new(AddBoardOutcome.Rejected, null, board.Reason);
+        }
+
+        var existing = await Task.Run(() => sources.FindSource(board.DefinitionId, board.BoardKey), cancellationToken).ConfigureAwait(false);
+        if (existing is not null)
+        {
+            return new(AddBoardOutcome.AlreadyThere, existing.Id, null);
+        }
+
+        var id = await sources.AddSourceAsync(board.DefinitionId, board.BoardKey, null, cancellationToken).ConfigureAwait(false);
+        // Refresh makes a new board due now. FetchNow isn't called as well: if the run had already started, it would
+        // queue a second fetch of the same list right after.
+        await Task.Run(scheduler.Refresh, cancellationToken).ConfigureAwait(false);
+        return new(AddBoardOutcome.Added, id, null);
+    }
+
+    /// <summary>Every board with its last run, for the Sources page; empty before <see cref="StartAsync"/>. The caller runs it off the UI thread.</summary>
+    public IReadOnlyList<BoardStatus> ListBoards() =>
+        Sources?.ListWithLastRun().Select(row => BoardStatus.From(row, _definitions)).ToList() ?? [];
 
     /// <summary>Stops the hourly run, then the scheduler, the fetcher and the database. Safe to call twice and after a failed start.</summary>
     public async ValueTask DisposeAsync()
