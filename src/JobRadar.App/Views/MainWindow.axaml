@@ -86,7 +86,7 @@
           </TextBlock>
           <Panel x:Name="ScoreBar" Width="320" Height="16" HorizontalAlignment="Left"
                  IsVisible="{Binding Content.IsScored, FallbackValue=False}" AutomationProperties.Name="{Binding Content.BarName, FallbackValue=''}">
-            <Border Background="#33808080" />
+            <Border x:Name="ScoreTrack" Background="{DynamicResource SubtleFillColorSecondaryBrush}" />
             <ItemsControl x:Name="ScoreSegments" ItemsSource="{Binding Content.Segments, FallbackValue={x:Null}}">
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
@@ -95,12 +95,12 @@
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ScoreSegment">
-                  <Border Width="{Binding Width}" Height="16" Background="{DynamicResource SystemAccentColor}" BorderBrush="White" BorderThickness="0,0,1,0" />
+                  <Border Width="{Binding Width}" Height="16" Background="{DynamicResource SystemAccentColor}" BorderBrush="{DynamicResource SolidBackgroundFillColorBaseBrush}" BorderThickness="0,0,1,0" />
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
             <Canvas>
-              <Rectangle x:Name="ThresholdMarker" Canvas.Left="{Binding Content.ThresholdLeft, FallbackValue=0}" Width="2" Height="16" Fill="Black" />
+              <Rectangle x:Name="ThresholdMarker" Canvas.Left="{Binding Content.ThresholdLeft, FallbackValue=0}" Width="2" Height="16" Fill="{DynamicResource TextFillColorPrimaryBrush}" />
             </Canvas>
           </Panel>
           <TextBlock x:Name="DetailVerdict" Text="{Binding Content.Verdict, FallbackValue=''}" TextWrapping="Wrap" />
