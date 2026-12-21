@@ -1,7 +1,5 @@
 using Avalonia.Automation;
-using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
-using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using JobRadar.App.ViewModels;
@@ -104,11 +102,11 @@ public sealed class DetailPaneTests : IAsyncLifetime
         await Select(model, window, id);
 
         // The track is a translucent fill, so what the eye sees is the track laid over the window's background.
-        var background = Solid(window.TryFindResource("SolidBackgroundFillColorBaseBrush", window.ActualThemeVariant, out var found) ? found : null);
-        var track = Over(Solid(window.ScoreTrack.Background), background);
-        var marker = Solid(window.ThresholdMarker.Fill);
+        var background = ThemeColors.Background(window);
+        var track = ThemeColors.Over(ThemeColors.Solid(window.ScoreTrack.Background), background);
+        var marker = ThemeColors.Solid(window.ThresholdMarker.Fill);
 
-        Assert.True(Contrast(marker, track) >= 3, $"{variant}: marker {marker} on track {track} is {Contrast(marker, track):0.00}:1.");
+        Assert.True(ThemeColors.Contrast(marker, track) >= 3, $"{variant}: marker {marker} on track {track} is {ThemeColors.Contrast(marker, track):0.00}:1.");
     }
 
     [AvaloniaFact]
@@ -213,24 +211,6 @@ public sealed class DetailPaneTests : IAsyncLifetime
 
         Assert.Equal((false, false), (window.OpenOriginalButton.IsVisible, window.OpenConfirm.IsVisible));
         Assert.Empty(opened);
-    }
-
-    private static Color Solid(object? brush) => Assert.IsAssignableFrom<ISolidColorBrush>(brush).Color;
-
-    private static Color Over(Color top, Color bottom)
-    {
-        var a = top.A / 255d;
-        byte Mix(byte t, byte b) => (byte)Math.Round(t * a + b * (1 - a));
-        return Color.FromRgb(Mix(top.R, bottom.R), Mix(top.G, bottom.G), Mix(top.B, bottom.B));
-    }
-
-    // WCAG contrast ratio of two opaque colours, from 1 (same) to 21 (black on white).
-    private static double Contrast(Color x, Color y)
-    {
-        static double Channel(byte c) => c / 255d <= 0.03928 ? c / 255d / 12.92 : Math.Pow((c / 255d + 0.055) / 1.055, 2.4);
-        static double Luminance(Color c) => 0.2126 * Channel(c.R) + 0.7152 * Channel(c.G) + 0.0722 * Channel(c.B);
-        var (light, dark) = (Math.Max(Luminance(x), Luminance(y)), Math.Min(Luminance(x), Luminance(y)));
-        return (light + 0.05) / (dark + 0.05);
     }
 
     private static ConceptMatch Match(string term, TextField field) => new(term, term, field, 0, term.Length);

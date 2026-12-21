@@ -2,6 +2,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Headless.XUnit;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using JobRadar.App.ViewModels;
@@ -89,6 +90,42 @@ public sealed class DescriptionTests : IAsyncLifetime
 
         Assert.Empty(Links(view));
         Assert.Equal(["Write to us"], Texts(view));
+    }
+
+    [AvaloniaFact]
+    public void ALinkUsesTheOpenCommandEvenWhenItIsBoundAfterTheDocument()
+    {
+        var command = new CommunityToolkit.Mvvm.Input.RelayCommand<Uri>(_ => { });
+        var view = new RichDocumentView { Document = Document(new Doc.Paragraph([new Doc.Link(new Uri("https://example.com/a"), [new Doc.Text("a")])])) };
+        var window = new Window { Content = view };
+        window.Show();
+
+        view.OpenLink = command;
+        Dispatcher.UIThread.RunJobs();
+
+        var link = Assert.IsType<HyperlinkButton>(Assert.Single(Links(view)));
+        Assert.Equal((command, null), (link.Command, link.NavigateUri));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public async Task LinksAreLegibleAndThemedInEitherTheme(string variant)
+    {
+        var document = Document(new Doc.Paragraph([new Doc.Link(new Uri("https://example.com/jobs/42"), [new Doc.Text("the listing")])]));
+        var id = await Seed.Add("Widget Engineer", Seed.Now.AddHours(-1), description: Doc.RichDocumentCodec.Encode(document));
+        var (model, window) = await Show();
+        window.RequestedThemeVariant = variant == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light;
+        await Select(model, window, id);
+
+        var link = Assert.Single(Links(window.DescriptionView));
+        var text = ThemeColors.Solid(link.Foreground);
+        var background = ThemeColors.Background(window);
+        var themed = ThemeColors.Solid(window.TryFindResource("HyperlinkButtonForeground", window.ActualThemeVariant, out var found) ? found : null);
+
+        // Legible against the pane, and the theme's own link colour rather than one fixed for every variant.
+        Assert.True(ThemeColors.Contrast(text, background) >= 3, $"{variant}: link {text} on {background} is {ThemeColors.Contrast(text, background):0.00}:1.");
+        Assert.Equal(themed, text);
     }
 
     [AvaloniaFact]

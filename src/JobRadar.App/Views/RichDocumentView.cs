@@ -13,8 +13,8 @@ namespace JobRadar.App.Views;
 
 /// <summary>
 /// Shows a sanitized description natively: one selectable text block per paragraph or heading, lists with their
-/// bullets or numbers, and links as buttons that run <see cref="OpenLink"/> with their address. Only http and https
-/// links are buttons; any other link shows as its plain text.
+/// bullets or numbers, and links as hyperlink buttons that run <see cref="OpenLink"/> with their address. Only http
+/// and https links are buttons; any other link shows as its plain text. Colours come from the theme.
 /// </summary>
 public sealed class RichDocumentView : StackPanel
 {
@@ -24,7 +24,12 @@ public sealed class RichDocumentView : StackPanel
 
     private static readonly double[] _headingSizes = [20, 18, 16, 15];
 
-    static RichDocumentView() => DocumentProperty.Changed.AddClassHandler<RichDocumentView>((view, _) => view.Render());
+    // Links capture the open command when they're built, so a command bound after the document rebuilds them too.
+    static RichDocumentView()
+    {
+        DocumentProperty.Changed.AddClassHandler<RichDocumentView>((view, _) => view.Render());
+        OpenLinkProperty.Changed.AddClassHandler<RichDocumentView>((view, _) => view.Render());
+    }
 
     public RichDocumentView() => Spacing = 8;
 
@@ -55,16 +60,17 @@ public sealed class RichDocumentView : StackPanel
         Doc.Heading heading => Text(heading.Inlines, _headingSizes[Math.Clamp(heading.Level, 1, 4) - 1], FontWeight.SemiBold),
         Doc.Paragraph paragraph => Text(paragraph.Inlines),
         Doc.ListBlock list => List(list),
-        Doc.Blockquote quote => new Border
-        {
-            BorderBrush = Brushes.Gray,
-            BorderThickness = new Thickness(3, 0, 0, 0),
-            Padding = new Thickness(12, 0, 0, 0),
-            Child = Stack(quote.Blocks),
-        },
+        Doc.Blockquote quote => Quote(quote),
         Doc.Preformatted pre => new SelectableTextBlock { Text = pre.Text, FontFamily = FontFamily.Parse("monospace"), TextWrapping = TextWrapping.Wrap },
         _ => new StackPanel(),
     };
+
+    private Border Quote(Doc.Blockquote quote)
+    {
+        var border = new Border { BorderThickness = new Thickness(3, 0, 0, 0), Padding = new Thickness(12, 0, 0, 0), Child = Stack(quote.Blocks) };
+        _ = border.Bind(Border.BorderBrushProperty, border.GetResourceObservable("ControlStrongStrokeColorDefaultBrush"));
+        return border;
+    }
 
     private StackPanel List(Doc.ListBlock list)
     {
@@ -148,15 +154,14 @@ public sealed class RichDocumentView : StackPanel
         return span;
     }
 
-    private Button LinkButton(Doc.Link link)
+    // Never NavigateUri: the command shows the address and asks before anything opens.
+    private HyperlinkButton LinkButton(Doc.Link link)
     {
         var text = Plain(link.Inlines);
-        var button = new Button
+        var button = new HyperlinkButton
         {
-            Content = new TextBlock { Text = text, TextDecorations = TextDecorations.Underline, Foreground = Brushes.RoyalBlue },
+            Content = text,
             Padding = new Thickness(0),
-            Background = Brushes.Transparent,
-            BorderThickness = new Thickness(0),
             VerticalAlignment = VerticalAlignment.Bottom,
             Command = OpenLink,
             CommandParameter = link.Href,

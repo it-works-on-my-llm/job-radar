@@ -51,7 +51,6 @@ public sealed record PostingDetailContent(
 
     private static PostingDetailContent Build(DetailPage page, JobRadar.Data.PostingDetail detail, JobRadar.Data.PostingListItem item)
     {
-
         var facts = string.Join(", ", new[] { item.Company, item.FirstLocation, PostingRowViewModel.Workplace(item.Workplace) }.Where(s => !string.IsNullOrEmpty(s)));
         var original = Uri.TryCreate(detail.ListingUrl, UriKind.Absolute, out var uri) && IsWeb(uri) ? uri : null;
         if (detail.Score is not { } score)
