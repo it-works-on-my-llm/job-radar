@@ -11,6 +11,7 @@ namespace JobRadar.App.Tests;
 public sealed class AppHostTests : IDisposable
 {
     private const string Jobs = "https://boards-api.greenhouse.io/v1/boards/example-co/jobs?content=true";
+    private const string AcmeJobs = "https://boards-api.greenhouse.io/v1/boards/acme-co/jobs?content=true";
 
     private readonly string _folder = Directory.CreateTempSubdirectory("jobradar-host-tests-").FullName;
     private readonly ManualTime _time = new();
@@ -199,7 +200,66 @@ public sealed class AppHostTests : IDisposable
         await again.StartAsync(_folder, _time, null, Ct);
     }
 
+    [Fact]
+    public async Task APastedAddressAddsTheBoardAndFetchesItRightAway()
+    {
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "greenhouse-jobs.json"));
+        _stub.On(AcmeJobs, _ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(fixture, Encoding.UTF8, "application/json") });
+        await using var host = Host();
+        await host.StartAsync(_folder, _time, null, Ct);
+        var changed = Changed(host);
+
+        var result = await host.AddBoardAsync("https://boards.greenhouse.io/Acme-Co/", null, Ct);
+        await changed.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        Assert.Equal(AddBoardOutcome.Added, result.Outcome);
+        Assert.Equal([AcmeJobs], _stub.Requests.Select(r => r.Url));
+        var board = Assert.Single(host.ListBoards());
+        Assert.Equal((result.SourceId, "acme-co", "Greenhouse", true), (board.Id, board.BoardKey, board.DefinitionName, board.Enabled));
+        Assert.Equal((true, host.Postings?.ListBySource(board.Id).Count), (board.LastRun?.Complete, board.LastRun?.Postings));
+    }
+
+    [Fact]
+    public async Task ABoardAlreadyThereIsNotAddedAgainEvenInAnotherCase()
+    {
+        _stub.On(AcmeJobs, _ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        await using var host = Host();
+        await host.StartAsync(_folder, _time, null, Ct);
+        var changed = Changed(host);
+        var first = await host.AddBoardAsync("acme-co", "greenhouse", Ct);
+        await changed.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        var again = await host.AddBoardAsync("https://job-boards.greenhouse.io/ACME-CO", null, Ct);
+        var key = await host.AddBoardAsync(" Acme-Co ", "greenhouse", Ct);
+
+        Assert.Equal(new AddBoardResult(AddBoardOutcome.Added, first.SourceId, null), first);
+        Assert.Equal([new AddBoardResult(AddBoardOutcome.AlreadyThere, first.SourceId, null)], new[] { again, key }.Distinct());
+        var board = Assert.Single(host.ListBoards());
+        Assert.Equal((false, 0, FetchOutcome.NotFound), (board.LastRun?.Complete, board.LastRun?.Postings, board.LastRun?.Failure));
+    }
+
+    [Fact]
+    public async Task InputThatIsNotABoardIsRejectedWithItsReasonAndNothingIsFetched()
+    {
+        await using var host = Host();
+        await Assert.ThrowsAsync<InvalidOperationException>(() => host.AddBoardAsync("acme", "greenhouse", Ct));
+        await host.StartAsync(_folder, _time, null, Ct);
+
+        var result = await host.AddBoardAsync("https://example.com/acme", null, Ct);
+
+        Assert.Equal(new AddBoardResult(AddBoardOutcome.Rejected, null, "That isn't a Greenhouse, Lever or Ashby board address."), result);
+        Assert.Empty(host.ListBoards());
+        Assert.Empty(_stub.Requests);
+    }
+
     private AppHost Host() => new(_ => new HttpFetcher(_stub));
+
+    private static Task Changed(AppHost host)
+    {
+        var changed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.PostingsChanged += (_, _) => changed.TrySetResult();
+        return changed.Task;
+    }
 
     private static (double Score, bool Curated) Score(AppHost host, long id)
     {

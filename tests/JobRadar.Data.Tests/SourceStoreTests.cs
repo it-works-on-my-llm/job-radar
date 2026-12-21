@@ -99,6 +99,38 @@ public sealed class SourceStoreTests : IAsyncDisposable
         Assert.Equal(0, Db.ScalarInt64(c, $"SELECT count(*) FROM fetch_run;"));
     }
 
+    [Fact]
+    public async Task FindingABoardMatchesItsDefinitionAndKeyExactly()
+    {
+        var id = await Add("acme");
+
+        Assert.Equal(id, _store.FindSource("example-ats", "acme")?.Id);
+        Assert.Null(_store.FindSource("example-ats", "Acme"));
+        Assert.Null(_store.FindSource("other-ats", "acme"));
+    }
+
+    [Fact]
+    public async Task EachBoardListsWithItsNewestRunWhateverItsStatus()
+    {
+        var complete = await Add("complete");
+        var failed = await Add("failed", "Failed Board");
+        var never = await Add("never");
+        await _store.SetStarredAsync(never, true, Ct);
+        await _store.SetStatusAsync(failed, SourceStatus.Disabled, Ct);
+        var newest = Run(complete, complete: true, minutes: 5);
+        await _store.SaveRunAsync(newest, null, null, Ct);
+        await _store.SaveRunAsync(Run(complete, complete: false, failure: 11, statusCode: null, minutes: 1), null, null, Ct);
+        await _store.SaveRunAsync(Run(failed, complete: true, minutes: 1), null, null, Ct);
+        var failure = Run(failed, complete: false, failure: 5, statusCode: 500, minutes: 2);
+        await _store.SaveRunAsync(failure, null, null, Ct);
+
+        var boards = _store.ListWithLastRun();
+
+        Assert.Equal([never, complete, failed], boards.Select(b => b.Source.Id));
+        Assert.Equal([null, newest, failure], boards.Select(b => b.LastRun));
+        Assert.Equal(_store.GetSource(failed), boards[2].Source);
+    }
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     private Task<long> Add(string board, string? name = null) => _store.AddSourceAsync("example-ats", board, name, Ct);

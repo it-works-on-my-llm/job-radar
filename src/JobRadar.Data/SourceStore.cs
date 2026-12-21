@@ -23,6 +23,9 @@ public sealed record FetchRunRecord(
     long SourceId, DateTimeOffset StartedAt, DateTimeOffset FinishedAt, int Pages, int Postings, int Skipped,
     bool Complete, int StopReason, int? Failure, int? StatusCode);
 
+/// <summary>A tracked board with its newest run of any kind, or null if it has never run.</summary>
+public sealed record SourceWithLastRun(SourceRow Source, FetchRunRecord? LastRun);
+
 /// <summary>Adds and lists tracked boards and saves their runs. Writes go through the writer, reads through the reader.</summary>
 public sealed class SourceStore(WriterService writer, DatabaseReader reader, TimeProvider? time = null)
 {
@@ -44,6 +47,20 @@ public sealed class SourceStore(WriterService writer, DatabaseReader reader, Tim
                 ?? throw new InvalidOperationException("The source row is missing after insert.");
         }, cancellationToken);
     }
+
+    /// <summary>The board with this definition and key, compared exactly, or null if it isn't tracked.</summary>
+    public SourceRow? FindSource(string definitionId, string boardKey) =>
+        reader.Read(c => Db.Query(c, $"SELECT id, definition_id, board_key, display_name, status, starred, etag, last_modified, created_at FROM source WHERE definition_id = {definitionId} AND board_key = {boardKey};", MapSource)).SingleOrDefault();
+
+    /// <summary>Every board whatever its status, starred first, then in the order they were added, each with its newest run.</summary>
+    public IReadOnlyList<SourceWithLastRun> ListWithLastRun() =>
+        reader.Read(c => Db.Query(c, $"""
+            SELECT s.id, s.definition_id, s.board_key, s.display_name, s.status, s.starred, s.etag, s.last_modified, s.created_at,
+                   r.source_id, r.started_at, r.finished_at, r.pages, r.postings, r.skipped, r.complete, r.stop_reason, r.failure, r.status_code
+            FROM source s
+            LEFT JOIN fetch_run r ON r.id = (SELECT id FROM fetch_run WHERE source_id = s.id ORDER BY finished_at DESC, id DESC LIMIT 1)
+            ORDER BY s.starred DESC, s.id;
+            """, r => new SourceWithLastRun(MapSource(r), r.IsDBNull(9) ? null : MapRun(r, 9))));
 
     public SourceRow? GetSource(long id) =>
         reader.Read(c => Db.Query(c, $"SELECT id, definition_id, board_key, display_name, status, starred, etag, last_modified, created_at FROM source WHERE id = {id};", MapSource)).SingleOrDefault();
@@ -98,14 +115,15 @@ public sealed class SourceStore(WriterService writer, DatabaseReader reader, Tim
         reader.Read(c => Db.Query(c, $"""
             SELECT source_id, started_at, finished_at, pages, postings, skipped, complete, stop_reason, failure, status_code
             FROM fetch_run WHERE source_id = {sourceId} AND complete = 1 ORDER BY finished_at DESC, id DESC LIMIT 1;
-            """, MapRun)).SingleOrDefault();
+            """, r => MapRun(r, 0))).SingleOrDefault();
 
     private static SourceRow MapSource(SqliteDataReader r) => new(
         r.GetInt64(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : r.GetString(3), (SourceStatus)r.GetInt32(4), r.GetInt64(5) == 1,
         r.IsDBNull(6) ? null : r.GetString(6), r.IsDBNull(7) ? null : r.GetString(7), DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(8)));
 
-    private static FetchRunRecord MapRun(SqliteDataReader r) => new(
-        r.GetInt64(0), DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(1)), DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(2)),
-        r.GetInt32(3), r.GetInt32(4), r.GetInt32(5), r.GetInt64(6) == 1, r.GetInt32(7),
-        r.IsDBNull(8) ? null : r.GetInt32(8), r.IsDBNull(9) ? null : r.GetInt32(9));
+    // The run's ten columns, starting at column `at`.
+    private static FetchRunRecord MapRun(SqliteDataReader r, int at) => new(
+        r.GetInt64(at), DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(at + 1)), DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(at + 2)),
+        r.GetInt32(at + 3), r.GetInt32(at + 4), r.GetInt32(at + 5), r.GetInt64(at + 6) == 1, r.GetInt32(at + 7),
+        r.IsDBNull(at + 8) ? null : r.GetInt32(at + 8), r.IsDBNull(at + 9) ? null : r.GetInt32(at + 9));
 }
