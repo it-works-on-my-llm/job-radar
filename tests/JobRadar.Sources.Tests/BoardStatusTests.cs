@@ -25,7 +25,7 @@ public sealed class BoardStatusTests
         var status = BoardStatus.From(new(Source("acme", "Acme", SourceStatus.Disabled, starred: false), run), _definitions);
 
         Assert.Equal(("Acme", false), (status.DisplayName, status.Enabled));
-        Assert.Equal(new LastRunStatus(_t0.AddSeconds(30), true, 18, false, StopReason.SinglePage, null), status.LastRun);
+        Assert.Equal(new LastRunStatus(_t0.AddSeconds(30), true, 18, false, StopReason.SinglePage, null, 200), status.LastRun);
     }
 
     [Fact]
@@ -35,7 +35,7 @@ public sealed class BoardStatusTests
         var notModified = new FetchRunRecord(7, _t0, _t0.AddSeconds(1), 1, 0, 0, true, (int)StopReason.NotModified, null, 304);
 
         Assert.Equal(
-            new LastRunStatus(_t0.AddSeconds(5), false, 0, false, StopReason.FailedPage, FetchOutcome.NotFound),
+            new LastRunStatus(_t0.AddSeconds(5), false, 0, false, StopReason.FailedPage, FetchOutcome.NotFound, 404),
             BoardStatus.From(new(Source("acme", null, SourceStatus.Active, false), failed), _definitions).LastRun);
         Assert.True(BoardStatus.From(new(Source("acme", null, SourceStatus.Active, false), notModified), _definitions).LastRun?.NotModified);
     }

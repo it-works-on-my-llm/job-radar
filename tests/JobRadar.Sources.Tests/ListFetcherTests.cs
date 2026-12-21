@@ -109,7 +109,7 @@ public sealed class ListFetcherTests
         var failing = new StubHandler().On($"{Jobs}?page=1", _ => Page(["a"])).On($"{Jobs}?page=2", _ => new HttpResponseMessage(HttpStatusCode.InternalServerError));
         var failed = await Run(failing, page);
         Assert.Equal((false, StopReason.FailedPage, 2, "a"), Summary(failed));
-        Assert.Equal(FetchOutcome.ServerError, failed.Failure);
+        Assert.Equal((FetchOutcome.ServerError, 500), (failed.Failure, failed.FailureStatusCode));
 
         var overlapping = new StubHandler()
             .On($"{Jobs}?page=1", _ => Page(["a", "b"]))

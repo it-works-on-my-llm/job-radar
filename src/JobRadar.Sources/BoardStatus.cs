@@ -5,9 +5,11 @@ namespace JobRadar.Sources;
 
 /// <summary>
 /// A board's newest run: when it finished, whether it was complete, how many postings it saw (0 when Not Modified)
-/// and, for one that wasn't complete, why it stopped and the first failed fetch, if a fetch failed.
+/// and, for one that wasn't complete, why it stopped and the first failed fetch, if a fetch failed, with its HTTP status
+/// code when there was one.
 /// </summary>
-public sealed record LastRunStatus(DateTimeOffset FinishedAt, bool Complete, int Postings, bool NotModified, StopReason StopReason, FetchOutcome? Failure);
+public sealed record LastRunStatus(
+    DateTimeOffset FinishedAt, bool Complete, int Postings, bool NotModified, StopReason StopReason, FetchOutcome? Failure, int? StatusCode);
 
 /// <summary>One board as the Sources page shows it. DefinitionName is the id when the definition isn't loaded.</summary>
 public sealed record BoardStatus(
@@ -25,6 +27,6 @@ public sealed record BoardStatus(
         return new(
             source.Id, source.DisplayName ?? source.BoardKey, source.DefinitionId, name ?? source.DefinitionId, source.BoardKey,
             source.Status == SourceStatus.Active, source.Starred,
-            run is null ? null : new(run.FinishedAt, run.Complete, run.Postings, run.StatusCode == NotModified, (StopReason)run.StopReason, (FetchOutcome?)run.Failure));
+            run is null ? null : new(run.FinishedAt, run.Complete, run.Postings, run.StatusCode == NotModified, (StopReason)run.StopReason, (FetchOutcome?)run.Failure, run.StatusCode));
     }
 }

@@ -17,7 +17,8 @@ public sealed record SourceRow(
 
 /// <summary>
 /// One list run of a source. StopReason and Failure hold the fixed stored numbers of the sources
-/// library's StopReason and FetchOutcome; StatusCode 304 marks a run answered by Not Modified.
+/// library's StopReason and FetchOutcome; StatusCode 304 marks a run answered by Not Modified, and a failed run
+/// holds the failing page's status, if it had one.
 /// </summary>
 public sealed record FetchRunRecord(
     long SourceId, DateTimeOffset StartedAt, DateTimeOffset FinishedAt, int Pages, int Postings, int Skipped,

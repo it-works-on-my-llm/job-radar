@@ -16,11 +16,12 @@ public enum StopReason
 
 /// <summary>
 /// One walk through a board's list. Only a complete run may later close postings that disappeared:
-/// every page was Ok (or the first was 304) and the list ended naturally.
+/// every page was Ok (or the first was 304) and the list ended naturally. FailureStatusCode is the HTTP status of the
+/// page that failed, when it had one.
 /// </summary>
 public sealed record ListRun(
     IReadOnlyList<MappedPosting> Postings, int Skipped, int Pages, bool Complete, StopReason StopReason,
-    FetchOutcome? Failure, bool NotModified, string? ETag, string? LastModified);
+    FetchOutcome? Failure, bool NotModified, string? ETag, string? LastModified, int? FailureStatusCode = null);
 
 /// <summary>Fetches every page of a board's list. Never throws on response content.</summary>
 public static partial class ListFetcher
@@ -38,8 +39,8 @@ public static partial class ListFetcher
         var bodies = new HashSet<string>(StringComparer.Ordinal);
         var (pages, skipped) = (0, 0);
         (string? ETag, string? LastModified) first = default;
-        ListRun Done(StopReason reason, bool complete, FetchOutcome? failure = null) =>
-            new(postings, skipped, pages, complete, reason, failure, reason == StopReason.NotModified, first.ETag, first.LastModified);
+        ListRun Done(StopReason reason, bool complete, FetchOutcome? failure = null, int? status = null) =>
+            new(postings, skipped, pages, complete, reason, failure, reason == StopReason.NotModified, first.ETag, first.LastModified, status);
 
         // nextLink reads HTML, which comes with #44.
         if (list?.Request is not { } spec || style == PaginationStyle.NextLink)
@@ -75,7 +76,7 @@ public static partial class ListFetcher
 
             if (response is not { Outcome: FetchOutcome.Ok, Body: { } body, FinalUrl: { } pageUrl })
             {
-                return Done(StopReason.FailedPage, complete: false, response.Outcome);
+                return Done(StopReason.FailedPage, complete: false, response.Outcome, response.StatusCode);
             }
 
             if (!bodies.Add(Convert.ToHexString(SHA256.HashData(body))))

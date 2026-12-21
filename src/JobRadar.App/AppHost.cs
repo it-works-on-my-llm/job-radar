@@ -159,6 +159,29 @@ public sealed class AppHost : IAsyncDisposable
         return new(AddBoardOutcome.Added, id, null);
     }
 
+    /// <summary>
+    /// Turns a board on (active) or off (disabled), then reloads the scheduler so a board turned off stops being fetched
+    /// and one turned on is fetched now. Only after <see cref="StartAsync"/>.
+    /// </summary>
+    public async Task SetBoardEnabledAsync(long id, bool enabled, CancellationToken cancellationToken = default)
+    {
+        var (sources, scheduler) = (Sources, _scheduler);
+        if (sources is null || scheduler is null)
+        {
+            throw new InvalidOperationException("The app host hasn't started.");
+        }
+
+        await sources.SetStatusAsync(id, enabled ? SourceStatus.Active : SourceStatus.Disabled, cancellationToken).ConfigureAwait(false);
+        await Task.Run(scheduler.Refresh, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Fetches an enabled board now; false if it isn't scheduled (turned off, unknown or not started).</summary>
+    public bool FetchNow(long id) => _scheduler?.FetchNow(id) ?? false;
+
+    /// <summary>The loaded definitions' ids and names, by name, for choosing a key's board type.</summary>
+    public IReadOnlyList<(string Id, string Name)> BoardTypes =>
+        [.. _definitions.Values.Select(d => (d.Definition.Id ?? "", d.Definition.Name ?? "")).OrderBy(t => t.Item2, StringComparer.CurrentCulture)];
+
     /// <summary>Every board with its last run, for the Sources page; empty before <see cref="StartAsync"/>. The caller runs it off the UI thread.</summary>
     public IReadOnlyList<BoardStatus> ListBoards() =>
         Sources?.ListWithLastRun().Select(row => BoardStatus.From(row, _definitions)).ToList() ?? [];

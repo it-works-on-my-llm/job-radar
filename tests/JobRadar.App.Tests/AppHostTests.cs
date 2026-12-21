@@ -252,6 +252,66 @@ public sealed class AppHostTests : IDisposable
         Assert.Empty(_stub.Requests);
     }
 
+    [Fact]
+    public async Task ATurnedOffBoardIsSavedAndNoLongerFetched()
+    {
+        var fetches = 0;
+        _stub.On(AcmeJobs, _ =>
+        {
+            Interlocked.Increment(ref fetches);
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        await using var host = Host();
+        await host.StartAsync(_folder, _time, null, Ct);
+        var changed = Changed(host);
+        var id = (await host.AddBoardAsync("acme-co", "greenhouse", Ct)).SourceId ?? 0;
+        await changed.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        await host.SetBoardEnabledAsync(id, false, Ct);
+        _time.Advance(TimeSpan.FromHours(2));
+        await host.LastHourlyRun;
+
+        Assert.Equal((SourceStatus.Disabled, false), (host.Sources?.GetSource(id)?.Status, Assert.Single(host.ListBoards()).Enabled));
+        Assert.False(host.FetchNow(id));
+        Assert.Equal(1, Volatile.Read(ref fetches));
+
+        changed = Changed(host);
+        await host.SetBoardEnabledAsync(id, true, Ct);
+        await changed.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        Assert.Equal((SourceStatus.Active, 2), (host.Sources?.GetSource(id)?.Status, Volatile.Read(ref fetches)));
+    }
+
+    [Fact]
+    public async Task BoardTypesAreTheLoadedDefinitionsByName()
+    {
+        await using var host = Host();
+
+        Assert.Equal([("ashby", "Ashby"), ("greenhouse", "Greenhouse"), ("lever", "Lever"), ("lever-eu", "Lever (EU)")], host.BoardTypes);
+    }
+
+    [Fact]
+    public async Task FetchNowRunsAFetchAndTheLastRunUpdates()
+    {
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "greenhouse-jobs.json"));
+        var fetches = 0;
+        _stub.On(AcmeJobs, _ => Interlocked.Increment(ref fetches) == 1
+            ? new HttpResponseMessage(HttpStatusCode.NotFound)
+            : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(fixture, Encoding.UTF8, "application/json") });
+        await using var host = Host();
+        await host.StartAsync(_folder, _time, null, Ct);
+        var changed = Changed(host);
+        var id = (await host.AddBoardAsync("acme-co", "greenhouse", Ct)).SourceId ?? 0;
+        await changed.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+        Assert.Equal(FetchOutcome.NotFound, Assert.Single(host.ListBoards()).LastRun?.Failure);
+
+        changed = Changed(host);
+        Assert.True(host.FetchNow(id));
+        await changed.WaitAsync(TimeSpan.FromSeconds(30), Ct);
+
+        var run = Assert.Single(host.ListBoards()).LastRun;
+        Assert.Equal((true, (FetchOutcome?)null, 2), (run?.Complete, run?.Failure, Volatile.Read(ref fetches)));
+    }
+
     private AppHost Host() => new(_ => new HttpFetcher(_stub));
 
     private static Task Changed(AppHost host)
