@@ -103,9 +103,13 @@ public static partial class RequestBuilder
         uri.IsAbsoluteUri && uri.Scheme == Uri.UriSchemeHttps && uri.UserInfo.Length == 0 &&
         (definition.Definition.Hosts ?? []).Contains(uri.IdnHost, StringComparer.Ordinal);
 
-    private static bool BoardKeyMatches(KeyFormat? format, string key) => format switch
+    /// <summary>The longest slug board key a request is built for.</summary>
+    internal const int MaxSlugKeyLength = 64;
+
+    /// <summary>Whether a board key fits its definition's key format; the one rule for requests and for adding boards.</summary>
+    internal static bool BoardKeyMatches(KeyFormat? format, string key) => format switch
     {
-        KeyFormat.Slug => key.Length <= 64 && Slug().IsMatch(key),
+        KeyFormat.Slug => key.Length <= MaxSlugKeyLength && Slug().IsMatch(key),
         KeyFormat.Numeric => Numeric().IsMatch(key),
         _ => false,
     };
