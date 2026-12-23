@@ -157,6 +157,9 @@
       <TabItem x:Name="SettingsTab" Header="Settings">
         <views:SettingsView x:Name="SettingsPage" DataContext="{Binding Settings}" />
       </TabItem>
+      <TabItem x:Name="CreditsTab" Header="Credits">
+        <views:CreditsView x:Name="CreditsPage" DataContext="{Binding Credits}" />
+      </TabItem>
     </TabControl>
   </DockPanel>
 </Window>

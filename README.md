@@ -22,8 +22,11 @@ See what's done, what's in progress and what's planned on the [public roadmap](h
 
 ## Data sources
 
-Job Radar ships data tables written for the project from public facts. Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+Job Radar reads job postings from the board systems below, and ships data tables written for the project from public facts. Postings belong to the companies and boards that publish them. Third-party components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
+- Job postings from Ashby job boards
+- Job postings from Greenhouse job boards
+- Job postings from Lever job boards
 - ISO 4217 minor units (facts, project-authored list): how many decimal digits each currency's minor unit has, checked against the list the ISO 4217 maintenance agency publishes.
 
 ## License

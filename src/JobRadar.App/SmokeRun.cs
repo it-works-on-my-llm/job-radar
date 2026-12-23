@@ -12,7 +12,7 @@ namespace JobRadar.App;
 /// The --smoke mode: opens the main window, waits for it to render, checks that the instance lock
 /// refuses a second holder, waits for the app host to start in the temporary data folder with the
 /// starter rules active and for the empty All view to load, then shows the Sources tab and checks its empty message, and
-/// the Settings tab and checks its starting values, and exits with 0 on success.
+/// the Settings tab and checks its starting values and the Credits tab and checks its credits, and exits with 0 on success.
 /// </summary>
 internal static class SmokeRun
 {
@@ -118,9 +118,18 @@ internal static class SmokeRun
             return Fail($"the Settings tab shows {page.DaysBox.Text} days, threshold {page.ThresholdBox.Text} and {page.RulesBox.Text?.Length} characters of rules, expected 7, 60 and the starter rules");
         }
 
+        window.Tabs.SelectedItem = window.CreditsTab;
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
+        var credits = window.CreditsPage.BoardCredits;
+        if (!credits.IsEffectivelyVisible || credits.ItemCount == 0 || credits.ItemCount != host.Credits.Distinct(StringComparer.Ordinal).Count())
+        {
+            return Fail($"the Credits tab shows {credits.ItemCount} credits, expected one per board system");
+        }
+
         Console.WriteLine(
             $"PASS: instance lock held, started with the starter rules active, All view empty with '{ExpectedEmptyText}', Sources empty with '{SourcesViewModel.EmptyText}', " +
-            "Settings with 7 days, threshold 60 and the starter rules");
+            "Settings with 7 days, threshold 60 and the starter rules, " +
+            $"Credits with {credits.ItemCount} board systems");
         return 0;
     }
 

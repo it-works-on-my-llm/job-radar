@@ -120,7 +120,7 @@ public sealed class SettingsPageTests : IAsyncDisposable
         Assert.Equal((false, "Save or discard your rule changes first."), (page.SaveThresholdButton.IsEffectivelyEnabled, page.ThresholdHintText.Text));
 
         window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control);
-        Assert.Same(window.PostingsTab, window.Tabs.SelectedItem);
+        Assert.Same(window.CreditsTab, window.Tabs.SelectedItem);
         window.Tabs.SelectedItem = window.SettingsTab;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("x" + Starter, page.RulesBox.Text);
@@ -138,7 +138,7 @@ public sealed class SettingsPageTests : IAsyncDisposable
         page.SaveDaysButton.Focus();
 
         window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control);
-        Assert.Same(window.PostingsTab, window.Tabs.SelectedItem);
+        Assert.Same(window.CreditsTab, window.Tabs.SelectedItem);
         window.Tabs.SelectedItem = window.SettingsTab;
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("30", page.DaysBox.Text);

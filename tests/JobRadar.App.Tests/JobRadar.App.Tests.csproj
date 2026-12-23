@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Copied so the credits test can read it: CI builds don't keep the source path. -->
+    <None Include="../../README.md" Link="README.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/JobRadar.App/JobRadar.App.csproj" />
   </ItemGroup>
 </Project>
