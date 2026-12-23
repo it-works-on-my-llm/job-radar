@@ -83,6 +83,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>Raised on the UI thread when a change couldn't be saved.</summary>
     public event EventHandler? WriteFailed;
 
+    /// <summary>Raised on the UI thread after a change was saved; saving what's already stored isn't one.</summary>
+    public event EventHandler? WriteSucceeded;
+
     public string DataFolder => _data.DataFolder;
 
     /// <summary>True once the stored settings are shown; nothing can be saved before that.</summary>
@@ -182,6 +185,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
 
             await Task.Run(() => _data.SetDays(days));
+            WriteSucceeded?.Invoke(this, EventArgs.Empty);
             _stored = _stored with { Days = days };
             return SavedText;
         })
@@ -198,7 +202,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
 
             await ShowStoredRulesAsync(savedThreshold: true);
-            return Words(save);
+            return Finish(save);
         })
         : Task.CompletedTask;
 
@@ -215,7 +219,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
 
             await ShowStoredRulesAsync(savedThreshold: false);
-            return Words(save);
+            return Finish(save);
         })
         : Task.CompletedTask;
 
@@ -229,8 +233,17 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void Replace(string rules) => (RulesInput, Problems, RulesMessage) = (rules, [], "");
 
-    private static string Words(RulesSave save) =>
-        save.Result.Outcome == SaveRulesOutcome.Unchanged ? UnchangedText : save.Rescored ? RescoredText : RescoreLaterText;
+    // Reports a save that wasn't rejected and says what it did.
+    private string Finish(RulesSave save)
+    {
+        if (save.Result.Outcome == SaveRulesOutcome.Unchanged)
+        {
+            return UnchangedText;
+        }
+
+        WriteSucceeded?.Invoke(this, EventArgs.Empty);
+        return save.Rescored ? RescoredText : RescoreLaterText;
+    }
 
     // After a save: the editor shows the active rules, and the threshold box theirs unless another number waits in it.
     private async Task ShowStoredRulesAsync(bool savedThreshold)

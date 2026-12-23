@@ -99,6 +99,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         (_all, _curated) = (new(PostingView.All, data, _time), new(PostingView.Curated, data, _time));
         _all.WriteFailed += OnWriteFailed;
         _curated.WriteFailed += OnWriteFailed;
+        _all.WriteSucceeded += OnWriteSucceeded;
+        _curated.WriteSucceeded += OnWriteSucceeded;
         _all.PropertyChanged += OnListChanged;
         _curated.PropertyChanged += OnListChanged;
         Detail = new(data.ReadDetail, uri => OpenUri(uri));
@@ -108,6 +110,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             Sources = new(sources, _time);
             Sources.WriteFailed += OnWriteFailed;
+            Sources.WriteSucceeded += OnWriteSucceeded;
             loading.Add(Sources.ReloadAsync());
         }
 
@@ -115,6 +118,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         {
             Settings = new(settings);
             Settings.WriteFailed += OnWriteFailed;
+            Settings.WriteSucceeded += OnWriteSucceeded;
             loading.Add(Settings.LoadAsync());
         }
 
@@ -151,6 +155,15 @@ public sealed partial class MainWindowViewModel : ObservableObject
     partial void OnSearchChanged(string value) => Current?.Filter(value);
 
     private void OnWriteFailed(object? sender, EventArgs e) => Status = WriteFailedStatus;
+
+    // Only the failed-save message is cleared; a startup message stays.
+    private void OnWriteSucceeded(object? sender, EventArgs e)
+    {
+        if (Status == WriteFailedStatus)
+        {
+            Status = ReadyStatus;
+        }
+    }
 
     partial void OnCurrentChanged(PostingListViewModel? value) => _ = Detail?.ShowAsync(value?.Selected);
 

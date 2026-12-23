@@ -49,6 +49,9 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
     /// <summary>Raised on the UI thread when a change couldn't be saved; the rows stay as they were.</summary>
     public event EventHandler? WriteFailed;
 
+    /// <summary>Raised on the UI thread after a posting was saved, unsaved or dismissed; marking one seen isn't a change the user made.</summary>
+    public event EventHandler? WriteSucceeded;
+
     public PostingView View => view;
 
     [ObservableProperty]
@@ -129,6 +132,7 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
     {
         if (Selected is { } row && await WriteAsync(() => data.Postings.SetPinnedAsync(row.Id, row.State != PostingState.Saved)))
         {
+            WriteSucceeded?.Invoke(this, EventArgs.Empty);
             await ReloadAsync();
         }
     }
@@ -142,6 +146,7 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
             return;
         }
 
+        WriteSucceeded?.Invoke(this, EventArgs.Empty);
         var at = Rows.Select(r => r.Id).ToList().IndexOf(row.Id);
         if (Selected?.Id == row.Id && at >= 0)
         {

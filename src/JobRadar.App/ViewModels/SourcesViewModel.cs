@@ -55,6 +55,9 @@ public sealed partial class SourcesViewModel : ObservableObject
     /// <summary>Raised on the UI thread when a change couldn't be saved.</summary>
     public event EventHandler? WriteFailed;
 
+    /// <summary>Raised on the UI thread after a board was added or turned on or off.</summary>
+    public event EventHandler? WriteSucceeded;
+
     public IReadOnlyList<BoardTypeChoice> Types { get; }
 
     [ObservableProperty]
@@ -178,6 +181,11 @@ public sealed partial class SourcesViewModel : ObservableObject
             return;
         }
 
+        if (result.Outcome == AddBoardOutcome.Added)
+        {
+            WriteSucceeded?.Invoke(this, EventArgs.Empty);
+        }
+
         await ReloadAsync();
         var name = Rows.FirstOrDefault(r => r.Id == result.SourceId)?.Name ?? "That board";
         if (result.Outcome == AddBoardOutcome.Added)
@@ -196,6 +204,7 @@ public sealed partial class SourcesViewModel : ObservableObject
         try
         {
             await Task.Run(write);
+            WriteSucceeded?.Invoke(this, EventArgs.Empty);
         }
 #pragma warning disable CA1031 // A failed write is reported in the status line; the reload shows what's stored.
         catch (Exception exception) when (exception is not OutOfMemoryException)
