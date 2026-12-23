@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:JobRadar.App.ViewModels"
+             x:Class="JobRadar.App.Views.SourcesView"
+             x:DataType="vm:SourcesViewModel">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <TextBox x:Name="BoardInputBox" PlaceholderText="Paste a board address or key" Text="{Binding Input}"
+                 AutomationProperties.Name="Board address or key">
+          <TextBox.KeyBindings>
+            <KeyBinding Gesture="Enter" Command="{Binding AddCommand}" />
+          </TextBox.KeyBindings>
+        </TextBox>
+        <ComboBox x:Name="BoardTypeChoice" Grid.Column="1" ItemsSource="{Binding Types}" SelectedItem="{Binding SelectedType}"
+                  AutomationProperties.Name="Board type">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:BoardTypeChoice">
+              <TextBlock Text="{Binding Name}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+          <ComboBox.Styles>
+            <Style Selector="ComboBoxItem" x:DataType="vm:BoardTypeChoice">
+              <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+            </Style>
+          </ComboBox.Styles>
+        </ComboBox>
+        <Button x:Name="AddButton" Grid.Column="2" Content="Add" Command="{Binding AddCommand}" AutomationProperties.Name="Add board" />
+      </Grid>
+      <TextBlock x:Name="AddMessage" Text="{Binding Message}" TextWrapping="Wrap"
+                 AutomationProperties.Name="Add result" AutomationProperties.LiveSetting="Polite" />
+    </StackPanel>
+    <Panel>
+      <TextBlock x:Name="BoardsEmptyText" Text="{x:Static vm:SourcesViewModel.EmptyText}" IsVisible="{Binding IsEmpty}" TextWrapping="Wrap" />
+      <ListBox x:Name="BoardList" ItemsSource="{Binding Rows}" AutomationProperties.Name="Boards">
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem" x:DataType="vm:BoardRowViewModel">
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          </Style>
+        </ListBox.Styles>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:BoardRowViewModel">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+              <StackPanel>
+                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Details}" TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding LastRun}" TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled}" OnContent="On" OffContent="Off" VerticalAlignment="Center"
+                            AutomationProperties.Name="{Binding Name, StringFormat='{}{0} on or off'}" />
+              <Button Grid.Column="2" Content="Fetch now" Command="{Binding FetchNowCommand}" VerticalAlignment="Center"
+                      AutomationProperties.Name="{Binding Name, StringFormat='Fetch {0} now'}" />
+            </Grid>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Panel>
+  </DockPanel>
+</UserControl>

@@ -60,7 +60,7 @@ public sealed class App : Application
         await model.StartAsync(progress => host.StartAsync(folder, TimeProvider.System, progress));
         if (model.Status == MainWindowViewModel.ReadyStatus && host is { Views: { } views, Postings: { } postings, Scores: { } scores })
         {
-            await model.ShowAsync(PostingData.From(views, postings, scores));
+            await model.ShowAsync(PostingData.From(views, postings, scores), SourcesData.From(host));
         }
     }
 }

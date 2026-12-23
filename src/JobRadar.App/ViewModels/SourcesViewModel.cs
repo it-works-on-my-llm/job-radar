@@ -231,6 +231,9 @@ public sealed partial class BoardRowViewModel : ObservableObject
 
     public string Key => Board.BoardKey;
 
+    /// <summary>The type, and the key when the name is something else.</summary>
+    public string Details => Name == Key ? TypeName : $"{TypeName} \u00b7 {Key}";
+
     public string LastRun { get; }
 
     [ObservableProperty]

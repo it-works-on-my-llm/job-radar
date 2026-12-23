@@ -9,7 +9,8 @@ namespace JobRadar.App;
 /// <summary>
 /// The --smoke mode: opens the main window, waits for it to render, checks that the instance lock
 /// refuses a second holder, waits for the app host to start in the temporary data folder with the
-/// starter rules active and for the empty All view to load, then exits with 0 on success.
+/// starter rules active and for the empty All view to load, then shows the Sources tab and checks its empty message, and
+/// exits with 0 on success.
 /// </summary>
 internal static class SmokeRun
 {
@@ -88,7 +89,20 @@ internal static class SmokeRun
             return Fail($"the All view shows {window.PostingList.ItemCount} rows and '{window.EmptyText.Text}', expected none and '{ExpectedEmptyText}'");
         }
 
-        Console.WriteLine($"PASS: instance lock held, started with the starter rules active, All view empty with '{ExpectedEmptyText}'");
+        window.Tabs.SelectedItem = window.SourcesTab;
+        while (model.Sources is not { IsLoaded: true })
+        {
+            await Task.Delay(50);
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
+        var empty = window.SourcesPage.BoardsEmptyText;
+        if (!empty.IsEffectivelyVisible || empty.Text != SourcesViewModel.EmptyText || window.SourcesPage.BoardList.ItemCount != 0)
+        {
+            return Fail($"the Sources tab shows {window.SourcesPage.BoardList.ItemCount} boards and '{empty.Text}', expected none and '{SourcesViewModel.EmptyText}'");
+        }
+
+        Console.WriteLine($"PASS: instance lock held, started with the starter rules active, All view empty with '{ExpectedEmptyText}', Sources empty with '{SourcesViewModel.EmptyText}'");
         return 0;
     }
 
