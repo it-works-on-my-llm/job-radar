@@ -22,6 +22,9 @@ public sealed record PostingDetailContent(
     /// <summary>The decoded description; null when none is stored or it can't be decoded.</summary>
     public RichDocument? Description { get; init; }
 
+    /// <summary>The stored bytes <see cref="Description"/> was decoded from, to tell whether they changed.</summary>
+    internal byte[]? StoredDescription { get; init; }
+
     /// <summary>Shown instead of the description when there isn't one to show; null otherwise.</summary>
     public string? DescriptionMessage => Description is null ? NoDescription : null;
 
@@ -37,7 +40,11 @@ public sealed record PostingDetailContent(
 
     private static CultureInfo Culture => CultureInfo.CurrentCulture;
 
-    public static PostingDetailContent? From(DetailPage page)
+    /// <summary>
+    /// The page's content, or null when the posting is no longer stored. With <paramref name="shown"/>, what the pane shows
+    /// now, a description whose stored bytes are the same stays the same document, so the pane doesn't build it again.
+    /// </summary>
+    public static PostingDetailContent? From(DetailPage page, PostingDetailContent? shown = null)
     {
         ArgumentNullException.ThrowIfNull(page);
         if (page.Detail is not { Item: var item } detail)
@@ -45,8 +52,13 @@ public sealed record PostingDetailContent(
             return null;
         }
 
-        var description = detail.Description is { } stored && RichDocumentCodec.TryDecode(stored, out var document) ? document : null;
-        return Build(page, detail, item) with { Description = description };
+        var content = Build(page, detail, item) with { StoredDescription = detail.Description };
+        if (shown?.StoredDescription is { } before && detail.Description is { } now && now.AsSpan().SequenceEqual(before))
+        {
+            return content with { Description = shown.Description };
+        }
+
+        return content with { Description = detail.Description is { } stored && RichDocumentCodec.TryDecode(stored, out var document) ? document : null };
     }
 
     private static PostingDetailContent Build(DetailPage page, JobRadar.Data.PostingDetail detail, JobRadar.Data.PostingListItem item)
@@ -112,14 +124,20 @@ public sealed record PostingDetailContent(
 }
 
 /// <summary>
-/// The detail pane: loads the selected posting off the UI thread, a newer selection superseding an older load, and
-/// opens the original listing only after the full address has been shown and confirmed.
+/// The detail pane: loads the selected posting off the UI thread, a newer selection superseding an older load, updates
+/// it in place when postings change, and opens the original listing only after the full address has been shown and confirmed.
 /// </summary>
 public sealed partial class PostingDetailViewModel(Func<long, DetailPage> read, Func<Uri, Task> open) : ObservableObject
 {
     public const string NothingSelected = "Select a posting to see its details.";
 
+    public const string NoLongerStored = "This posting is no longer stored.";
+
     private int _version;
+
+    // Reads are numbered as they start, so one that finishes late never replaces what a later one showed.
+    private int _lastRead;
+    private int _shownRead;
 
     /// <summary>The selected row, for its live state; null when nothing is selected.</summary>
     [ObservableProperty]
@@ -158,12 +176,13 @@ public sealed partial class PostingDetailViewModel(Func<long, DetailPage> read, 
             return;
         }
 
+        var number = ++_lastRead;
         string? message;
         PostingDetailContent? content;
         try
         {
             content = await Task.Run(() => PostingDetailContent.From(read(row.Id)));
-            message = content is null ? "This posting is no longer stored." : null;
+            message = content is null ? NoLongerStored : null;
         }
 #pragma warning disable CA1031 // A failed read shows a message in the pane rather than crashing the window.
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -172,9 +191,40 @@ public sealed partial class PostingDetailViewModel(Func<long, DetailPage> read, 
             (content, message) = (null, "Couldn't load this posting.");
         }
 
-        if (version == _version)
+        if (version == _version && number > _shownRead)
         {
-            (Content, Message) = (content, message);
+            (Content, Message, _shownRead) = (content, message, number);
+        }
+    }
+
+    /// <summary>
+    /// Reads the shown posting again and updates it in place: a question about opening a page stays, and so does an
+    /// unchanged description. A failed read keeps what's shown, and a newer selection wins. Call on the UI thread.
+    /// </summary>
+    public async Task RefreshAsync()
+    {
+        if (Row is not { Id: var id })
+        {
+            return;
+        }
+
+        var (version, number, shown) = (_version, ++_lastRead, Content);
+        PostingDetailContent? content;
+        try
+        {
+            content = await Task.Run(() => PostingDetailContent.From(read(id), shown));
+        }
+#pragma warning disable CA1031 // A failed read keeps the details already shown; the next change tries again.
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+#pragma warning restore CA1031
+        {
+            return;
+        }
+
+        if (version == _version && number > _shownRead)
+        {
+            (Content, Message, _shownRead) = (content, content is null ? NoLongerStored : null, number);
+            PendingOpen = content is null ? null : PendingOpen;
         }
     }
 
