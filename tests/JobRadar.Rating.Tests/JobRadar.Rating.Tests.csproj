@@ -18,5 +18,7 @@
 
   <ItemGroup>
     <None Include="Golden/*.json" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Copied so its rules example can be checked. -->
+    <None Include="../../docs/using.md" Link="using.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

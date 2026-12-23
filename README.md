@@ -1,16 +1,28 @@
 # Job Radar
 
-A fast, private desktop app that finds new job postings early and shows only the ones worth applying to.
+A fast, private desktop app that finds new job postings early and helps you pick the ones worth applying to.
 
 Status: early development. There's nothing to download yet; downloads start with the first release.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/postings-dark.png">
+  <img src="docs/images/postings-light.png" alt="Job Radar's Postings tab: a list of postings with their scores, and one posting's score explained beside it">
+</picture>
+
 ## What it does
 
-- Checks company career boards first, where new postings appear soonest, plus LinkedIn and Indeed without signing in.
-- Gives every posting a 0-100 score that explains itself, and you can tune the rules behind it.
+- Reads the company job boards you add, on Greenhouse, Lever and Ashby. New postings often show up there first.
+- Gives every posting a score from 0 to 100 and shows how it got there. You can change the rules behind it.
+- Shows the postings that reach your threshold in the Curated view, best first. All shows the rest too.
 - Runs only while it's open. Nothing keeps going in the background.
 - Has no telemetry. Your data stays on your computer.
-- Works on Windows, macOS and Linux.
+- Runs on Windows and Linux. macOS downloads are added when a build is ready.
+
+LinkedIn, Indeed and more job board systems are planned.
+
+## Get started
+
+New to Job Radar? [Using Job Radar](docs/using.md) shows how to add your first board, sort through postings and make the scores fit you.
 
 ## Install
 

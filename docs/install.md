@@ -27,6 +27,8 @@ To find out which processor you have:
 
 ## Windows
 
+Job Radar needs Windows 10 or later.
+
 ### The installer
 
 1. Run `JobRadar-X.Y.Z-win-x64-setup.exe` (or the `arm64` one) and follow the steps.
@@ -56,6 +58,11 @@ Extract `JobRadar-X.Y.Z-win-x64.zip` (or the `arm64` one) anywhere you like, and
 the folder.
 
 ## macOS
+
+Some releases don't include macOS files. If you don't see a .dmg on the Releases page, there's no
+macOS download for that version.
+
+Job Radar needs macOS 13 (Ventura) or later.
 
 1. Open the `.dmg` and drag **Job Radar** to the **Applications** folder.
 2. Open Job Radar from Applications. The first time, macOS says it can't open the app.
@@ -127,7 +134,7 @@ Uninstalling keeps your data unless you choose otherwise:
 
 ## Checking a download
 
-Each release includes `SHA256SUMS`, a list of every file's SHA-256 checksum. Download it into the
+Each release includes `SHA256SUMS`, a list of its files' SHA-256 checksums. Download it into the
 same folder as your file, then check the file.
 
 **Linux** (checks every listed file that's present):

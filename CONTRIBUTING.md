@@ -11,7 +11,8 @@ changes get merged.
 - Rules and configuration are data, not code.
 - Test fixtures are synthetic. Never commit real scraped responses,
   personal data, keys or brand assets.
-- LinkedIn and Indeed are fetched logged-out only.
+- LinkedIn and Indeed, when they're added, are fetched logged-out
+  only.
 
 ## Setup (Linux, macOS and Windows)
 
@@ -84,7 +85,9 @@ branch can fall behind `main`.
    - known issues;
    - thanks.
 5. Approve the publish job. It uploads the downloads, `SHA256SUMS`
-   and attestations, and publishes the draft.
+   and attestations, and publishes the draft. The Windows and Linux
+   downloads are required. Each macOS one is included if it's ready
+   by then.
 
 ## Code rules
 
