@@ -1,4 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using JobRadar.Extraction.Text;
@@ -13,6 +15,9 @@ public static class RuleSet
     public const int MaxConcepts = 200;
     public const int MaxTerms = 50;
     public const int MaxTermTokens = 8;
+
+    /// <summary>The largest document read, in bytes (1 MB); a larger one is rejected before it's parsed.</summary>
+    public const int MaxBytes = 1024 * 1024;
 
     private static readonly string[] _workModes = ["remote", "hybrid", "onsite", "unknown"];
 
@@ -30,30 +35,74 @@ public static class RuleSet
     /// Reads and validates a rule set, throwing <see cref="InvalidDataException"/> with every problem found. A rule
     /// type or value function this version doesn't know fails with a message that a newer Job Radar is needed.
     /// </summary>
-    public static RuleSetDocument Load(byte[] json)
+    public static RuleSetDocument Load(byte[] json) =>
+        TryLoad(json, out var document, out var errors, out var cause)
+            ? document
+            : throw new InvalidDataException($"The rule set isn't valid: {string.Join(" ", errors)}", cause);
+
+    /// <summary>
+    /// Reads and validates a rule set. When it isn't valid, returns false with one entry per problem, in the words
+    /// <see cref="Load"/> throws; a document that can't be parsed has just the parser's.
+    /// </summary>
+    public static bool TryLoad(byte[] json, [NotNullWhen(true)] out RuleSetDocument? document, out IReadOnlyList<string> errors) =>
+        TryLoad(json, out document, out errors, out _);
+
+    /// <summary>
+    /// <paramref name="json"/> with its threshold's value replaced and every other character kept. The document must be
+    /// one that loads; the result still has to be validated.
+    /// </summary>
+    public static string WithThreshold(string json, double threshold)
     {
         ArgumentNullException.ThrowIfNull(json);
-        RuleSetDocument? document;
+        var bytes = Encoding.UTF8.GetBytes(json);
+        var reader = new Utf8JsonReader(bytes);
+        (int Start, int End)? value = null;
+        while (reader.Read())
+        {
+            // The last one, should the document name it twice: that's the one loading reads.
+            if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 1 && reader.ValueTextEquals("threshold"u8) && reader.Read())
+            {
+                value = ((int)reader.TokenStartIndex, (int)reader.BytesConsumed);
+            }
+        }
+
+        return value is var (start, end)
+            ? $"{Encoding.UTF8.GetString(bytes, 0, start)}{threshold.ToString(CultureInfo.InvariantCulture)}{Encoding.UTF8.GetString(bytes, end, bytes.Length - end)}"
+            : throw new InvalidDataException("The rule set has no threshold.");
+    }
+
+    private static bool TryLoad(
+        byte[] json, [NotNullWhen(true)] out RuleSetDocument? document, out IReadOnlyList<string> errors, out JsonException? cause)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        (document, cause) = (null, null);
+        if (json.Length > MaxBytes)
+        {
+            errors = ["The rule set is larger than 1 MB."];
+            return false;
+        }
+
         try
         {
             using (var parsed = JsonDocument.Parse(json))
             {
-                var unknown = CheckKinds(parsed.RootElement);
-                if (unknown.Count > 0)
+                errors = CheckKinds(parsed.RootElement);
+                if (errors.Count > 0)
                 {
-                    throw new InvalidDataException($"The rule set isn't valid: {string.Join(" ", unknown)}");
+                    return false;
                 }
             }
 
-            document = JsonSerializer.Deserialize(json, RuleSetJsonContext.Default.RuleSetDocument);
+            var read = JsonSerializer.Deserialize(json, RuleSetJsonContext.Default.RuleSetDocument);
+            errors = read is null ? ["The rule set is empty."] : Validate(read);
+            document = errors.Count == 0 ? read : null;
+            return document is not null;
         }
         catch (JsonException exception)
         {
-            throw new InvalidDataException($"The rule set isn't valid: {exception.Message}", exception);
+            (errors, cause) = ([exception.Message], exception);
+            return false;
         }
-
-        var errors = document is null ? ["The rule set is empty."] : Validate(document);
-        return document is { } loaded && errors.Count == 0 ? loaded : throw new InvalidDataException($"The rule set isn't valid: {string.Join(" ", errors)}");
     }
 
     /// <summary>Checks a rule set and reports every problem, each starting with its JSON Pointer: "/factors/2/maxPoints: ...".</summary>

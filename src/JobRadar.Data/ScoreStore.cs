@@ -19,6 +19,8 @@ public sealed record PostingScore(
 /// </summary>
 public sealed class ScoreStore(WriterService writer, DatabaseReader reader)
 {
+    public const int DefaultDeleteBatchSize = 5000;
+
     /// <summary>Adds a rule set as a new, inactive version and returns its version number.</summary>
     public Task<long> AddRuleSetVersionAsync(string name, string document, DateTimeOffset now, CancellationToken cancellationToken = default)
     {
@@ -49,6 +51,23 @@ public sealed class ScoreStore(WriterService writer, DatabaseReader reader)
     }
 
     /// <summary>
+    /// Adds a rule set as a new version and makes it the only active one, in one transaction, so readers see the old
+    /// active version or the new one. Returns its version number.
+    /// </summary>
+    public Task<long> AddActiveRuleSetVersionAsync(string name, string document, DateTimeOffset now, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        ArgumentNullException.ThrowIfNull(document);
+        var at = now.ToUnixTimeSeconds();
+        return writer.WriteAsync(c =>
+        {
+            Db.Execute(c, $"UPDATE rule_set_version SET active = 0 WHERE active = 1;");
+            return Db.ScalarInt64(c, $"INSERT INTO rule_set_version (name, document, created_at, active) VALUES ({name}, {document}, {at}, 1) RETURNING version;")
+                ?? throw new InvalidOperationException("INSERT ... RETURNING gave no version.");
+        }, cancellationToken);
+    }
+
+    /// <summary>
     /// Makes <paramref name="version"/> the active rule set: one transaction clears the old active flag and sets the
     /// new one, so readers see one active version or the other. An unknown version changes nothing and throws.
     /// </summary>
@@ -70,6 +89,29 @@ public sealed class ScoreStore(WriterService writer, DatabaseReader reader)
     {
         ArgumentNullException.ThrowIfNull(scores);
         return writer.WriteAsync(c => SaveScores(c, version, scores), cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes the scores of every version except the active one and returns how many. Each batch of at most
+    /// <paramref name="batchSize"/> is one transaction that reads the active version itself, so a version activated
+    /// meanwhile keeps its scores. With no active version nothing is deleted. Cancellation is checked between batches.
+    /// </summary>
+    public async Task<int> DeleteOldScoresAsync(int batchSize = DefaultDeleteBatchSize, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(batchSize, 1);
+        var (total, deleted) = (0, 0);
+        do
+        {
+            // Two ranges rather than <>, so the version index finds the rows without reading the active version's.
+            deleted = await writer.WriteAsync(c => ActiveRuleSet(c) is not { Version: var active } ? 0 : Db.Execute(c, $"""
+                DELETE FROM posting_score WHERE rowid IN (
+                    SELECT rowid FROM posting_score WHERE rule_set_version < {active} OR rule_set_version > {active} LIMIT {batchSize});
+                """), cancellationToken).ConfigureAwait(false);
+            total += deleted;
+        }
+        while (deleted >= batchSize);
+
+        return total;
     }
 
     /// <summary>A posting's score under <paramref name="version"/>, or null when it has none.</summary>

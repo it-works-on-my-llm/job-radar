@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using JobRadar.Rating;
 
@@ -112,6 +113,53 @@ public sealed class RuleSetTests
         var exception = Assert.Throws<InvalidDataException>(() => RuleSet.Load(Bytes(With(path, json))));
         Assert.Contains(message, exception.Message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void EachProblemIsItsOwnErrorAndLoadsMessageJoinsThem()
+    {
+        var root = JsonNode.Parse(With("/threshold", "101"))!;
+        root["name"] = "";
+        root["factors"]![2]!["currency"] = "usd";
+        var json = Bytes(root.ToJsonString());
+
+        Assert.False(RuleSet.TryLoad(json, out var document, out var errors));
+        Assert.Null(document);
+        Assert.Equal(
+            ["/name: is missing.", "/threshold: must be from 0 to 100.", "/factors/2/currency: must be a 3-letter uppercase currency code such as USD."], errors);
+        Assert.Equal(
+            "The rule set isn't valid: /name: is missing. /threshold: must be from 0 to 100. /factors/2/currency: must be a 3-letter uppercase currency code such as USD.",
+            Assert.Throws<InvalidDataException>(() => RuleSet.Load(json)).Message);
+        Assert.True(RuleSet.TryLoad(Bytes(Valid), out document, out errors));
+        Assert.Equal(("Test rules", 0), (document.Name, errors.Count));
+    }
+
+    [Fact]
+    public void ADocumentThatDoesNotParseHasTheParsersErrorAndLoadKeepsItAsTheCause()
+    {
+        Assert.False(RuleSet.TryLoad(Bytes("{ nope"), out _, out var errors));
+
+        var exception = Assert.Throws<InvalidDataException>(() => RuleSet.Load(Bytes("{ nope")));
+        var cause = Assert.IsAssignableFrom<JsonException>(exception.InnerException);
+        Assert.Equal((cause.Message, $"The rule set isn't valid: {cause.Message}"), (Assert.Single(errors), exception.Message));
+        Assert.False(RuleSet.TryLoad(Bytes("null"), out _, out errors));
+        Assert.Equal(["The rule set is empty."], errors);
+    }
+
+    [Fact]
+    public void ADocumentOverOneMegabyteIsRejectedBeforeParsing()
+    {
+        Assert.True(RuleSet.TryLoad(Bytes(Valid.PadRight(1024 * 1024)), out _, out _));
+
+        // Not JSON, so a parser's error here would mean it was parsed first.
+        Assert.False(RuleSet.TryLoad(Bytes(new string('x', (1024 * 1024) + 1)), out _, out var errors));
+        Assert.Equal(["The rule set is larger than 1 MB."], errors);
+    }
+
+    [Theory]
+    [InlineData("""{ "note": { "threshold": 1 }, "threshold" : 60.0 , "name": "\u00e9 é" }""", 72.5, """{ "note": { "threshold": 1 }, "threshold" : 72.5 , "name": "\u00e9 é" }""")]
+    [InlineData("""{"threshold":1,"threshold":2}""", 3, """{"threshold":1,"threshold":3}""")]
+    public void OnlyTheThresholdsValueIsReplaced(string json, double threshold, string expected) =>
+        Assert.Equal(expected, RuleSet.WithThreshold(json, threshold));
 
     [Fact]
     public void TheDiscriminatorNeedNotComeFirst()
