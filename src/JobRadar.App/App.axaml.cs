@@ -33,7 +33,7 @@ public sealed class App : Application
             }
             else
             {
-                var model = new MainWindowViewModel();
+                var model = new MainWindowViewModel { Credits = Host is null ? null : new(Host.Credits) };
                 var window = new MainWindow { DataContext = model };
                 model.OpenUri = uri => window.Launcher.LaunchUriAsync(uri);
                 desktop.MainWindow = window;

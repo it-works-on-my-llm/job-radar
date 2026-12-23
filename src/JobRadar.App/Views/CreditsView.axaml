@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:JobRadar.App.ViewModels"
+             x:Class="JobRadar.App.Views.CreditsView"
+             x:DataType="vm:CreditsViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="20" Margin="0,0,12,0">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Job boards" FontWeight="SemiBold" />
+        <ItemsControl x:Name="BoardCredits" ItemsSource="{Binding Boards}" AutomationProperties.Name="Job boards">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock x:Name="OwnershipText" Text="{x:Static vm:CreditsViewModel.Ownership}" TextWrapping="Wrap" />
+      </StackPanel>
+      <StackPanel Spacing="6">
+        <TextBlock Text="Data tables" FontWeight="SemiBold" />
+        <TextBlock x:Name="DataTablesText" Text="{x:Static vm:CreditsViewModel.DataTables}" TextWrapping="Wrap" />
+      </StackPanel>
+      <StackPanel Spacing="6">
+        <TextBlock Text="License" FontWeight="SemiBold" />
+        <TextBlock x:Name="LicenseText" Text="{x:Static vm:CreditsViewModel.License}" TextWrapping="Wrap" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

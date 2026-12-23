@@ -70,6 +70,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     public partial SettingsViewModel? Settings { get; private set; }
 
+    /// <summary>The Credits page, there from the start as it needs no stored data; null in the designer.</summary>
+    public CreditsViewModel? Credits { get; init; }
+
     /// <summary>Filters the list on show as it's typed.</summary>
     [ObservableProperty]
     public partial string Search { get; set; } = "";

@@ -221,6 +221,9 @@ public sealed class AppHost : IAsyncDisposable
     public IReadOnlyList<(string Id, string Name)> BoardTypes =>
         [.. _definitions.Values.Select(d => (d.Definition.Id ?? "", d.Definition.Name ?? "")).OrderBy(t => t.Item2, StringComparer.CurrentCulture)];
 
+    /// <summary>The loaded definitions' credit lines, for the Credits page.</summary>
+    public IEnumerable<string> Credits => _definitions.Values.Select(d => d.Definition.Credit ?? "");
+
     /// <summary>Every board with its last run, for the Sources page; empty before <see cref="StartAsync"/>. The caller runs it off the UI thread.</summary>
     public IReadOnlyList<BoardStatus> ListBoards() =>
         Sources?.ListWithLastRun().Select(row => BoardStatus.From(row, _definitions)).ToList() ?? [];

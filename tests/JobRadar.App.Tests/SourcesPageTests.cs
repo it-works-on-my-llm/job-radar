@@ -126,7 +126,7 @@ public sealed class SourcesPageTests : IAsyncDisposable
         window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control | RawInputModifiers.Shift);
         Assert.Same(window.PostingsTab, window.Tabs.SelectedItem);
         window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control | RawInputModifiers.Shift);
-        Assert.Same(window.SettingsTab, window.Tabs.SelectedItem);
+        Assert.Same(window.CreditsTab, window.Tabs.SelectedItem);
         window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control);
 
         window.KeyPressQwerty(PhysicalKey.Digit2, RawInputModifiers.Control);
