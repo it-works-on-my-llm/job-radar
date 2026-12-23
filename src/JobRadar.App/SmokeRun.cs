@@ -110,14 +110,14 @@ internal static class SmokeRun
 
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
         var page = window.SettingsPage;
-        if (!page.DaysBox.IsEffectivelyVisible || page.DaysBox.Text != "7")
+        if (!page.DaysBox.IsEffectivelyVisible || page.DaysBox.Text != "7" || page.ThresholdBox.Text != "60")
         {
-            return Fail($"the Settings tab shows {page.DaysBox.Text} days, expected 7");
+            return Fail($"the Settings tab shows {page.DaysBox.Text} days and threshold {page.ThresholdBox.Text}, expected 7 and 60");
         }
 
         Console.WriteLine(
             $"PASS: instance lock held, started with the starter rules active, All view empty with '{ExpectedEmptyText}', Sources empty with '{SourcesViewModel.EmptyText}', " +
-            "Settings with 7 days");
+            "Settings with 7 days and threshold 60");
         return 0;
     }
 
