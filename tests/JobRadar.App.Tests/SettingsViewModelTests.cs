@@ -31,8 +31,8 @@ public sealed class SettingsViewModelTests : IAsyncDisposable
     {
         var settings = await Start();
 
-        Assert.Equal(("7", "60", _folder), (settings.DaysInput, settings.ThresholdInput, settings.DataFolder));
-        Assert.Equal((true, "", ""), (settings.IsLoaded, settings.DaysHint, settings.ThresholdHint));
+        Assert.Equal(("7", "60", Starter, _folder), (settings.DaysInput, settings.ThresholdInput, settings.RulesInput, settings.DataFolder));
+        Assert.Equal((true, false, "", ""), (settings.IsLoaded, settings.HasRuleEdits, settings.DaysHint, settings.ThresholdHint));
     }
 
     [AvaloniaFact]
@@ -135,7 +135,7 @@ public sealed class SettingsViewModelTests : IAsyncDisposable
     [AvaloniaTheory]
     [InlineData("72.5")]
     [InlineData("72,5")]
-    public async Task TheThresholdIsSavedAndTheRestOfTheRulesStays(string typed)
+    public async Task TheThresholdIsSavedAndTheEditorShowsTheNewRules(string typed)
     {
         var settings = await Start();
         settings.ThresholdInput = typed;
@@ -144,7 +144,103 @@ public sealed class SettingsViewModelTests : IAsyncDisposable
 
         var expected = Starter.Replace("\"threshold\": 60", "\"threshold\": 72.5", StringComparison.Ordinal);
         Assert.Equal((SettingsViewModel.RescoredText, expected), (settings.ThresholdMessage, ActiveRules));
-        Assert.Equal("72.5", settings.ThresholdInput);
+        Assert.Equal(("72.5", expected, false), (settings.ThresholdInput, settings.RulesInput, settings.HasRuleEdits));
+    }
+
+    [AvaloniaFact]
+    public async Task TheThresholdWaitsForRuleEdits()
+    {
+        var settings = await Start();
+        (settings.ThresholdInput, settings.RulesInput) = ("70", Starter.Replace("Starter", "Mine", StringComparison.Ordinal));
+
+        Assert.Equal((false, "Save or discard your rule changes first."), (settings.SaveThresholdCommand.CanExecute(null), settings.ThresholdHint));
+        await settings.SaveThresholdCommand.ExecuteAsync(null);
+        Assert.Equal(Starter, ActiveRules);
+
+        // Saving the rules keeps the number waiting in the threshold box, which can then be saved on top of them.
+        await settings.SaveRulesCommand.ExecuteAsync(null);
+        Assert.Equal((true, "", "70"), (settings.SaveThresholdCommand.CanExecute(null), settings.ThresholdHint, settings.ThresholdInput));
+        await settings.SaveThresholdCommand.ExecuteAsync(null);
+        Assert.Equal(Starter.Replace("Starter", "Mine", StringComparison.Ordinal).Replace("\"threshold\": 60", "\"threshold\": 70", StringComparison.Ordinal), ActiveRules);
+    }
+
+    [AvaloniaFact]
+    public async Task RejectedRulesListEachProblemKeepTheTextAndStoreNothing()
+    {
+        var settings = await Start();
+        var typed = Starter.Replace("\"Starter\"", "\"\"", StringComparison.Ordinal).Replace("\"threshold\": 60", "\"threshold\": 101", StringComparison.Ordinal);
+        settings.RulesInput = typed;
+
+        await settings.SaveRulesCommand.ExecuteAsync(null);
+
+        Assert.Equal(["/name: is missing.", "/threshold: must be from 0 to 100."], settings.Problems);
+        Assert.Equal(("Not saved. Fix these 2 problems:", typed, Starter), (settings.RulesMessage, settings.RulesInput, ActiveRules));
+
+        // The problems stay while they're being fixed, and go once a save works.
+        settings.RulesInput = Starter.Replace("\"threshold\": 60", "\"threshold\": 65", StringComparison.Ordinal);
+        Assert.Equal((2, ""), (settings.Problems.Count, settings.RulesMessage));
+        await settings.SaveRulesCommand.ExecuteAsync(null);
+        Assert.Equal((0, SettingsViewModel.RescoredText, "65", false), (settings.Problems.Count, settings.RulesMessage, settings.ThresholdInput, settings.HasRuleEdits));
+        await settings.SaveRulesCommand.ExecuteAsync(null);
+        Assert.Equal(SettingsViewModel.UnchangedText, settings.RulesMessage);
+    }
+
+    [AvaloniaFact]
+    public async Task DiscardShowsTheActiveRulesAndLoadStarterRulesSavesNothing()
+    {
+        var settings = await Start();
+        var mine = Starter.Replace("Starter", "Mine", StringComparison.Ordinal);
+        settings.RulesInput = mine;
+        await settings.SaveRulesCommand.ExecuteAsync(null);
+
+        settings.LoadStarterRulesCommand.Execute(null);
+        await Task.Run(() => { }, TestContext.Current.CancellationToken);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal((Starter, true, false), (settings.RulesInput, settings.HasRuleEdits, settings.IsSaving));
+        Assert.Equal((mine, 2L), (ActiveRules, _host.Scores?.GetActiveRuleSet()?.Version));
+
+        settings.DiscardRulesCommand.Execute(null);
+        Assert.Equal((mine, false), (settings.RulesInput, settings.HasRuleEdits));
+    }
+
+    [AvaloniaFact]
+    public async Task SavingRulesTwiceSavesOnceAndEveryButtonIsOffMeanwhile()
+    {
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saves = 0;
+        var settings = await Start(data => data with
+        {
+            SaveRules = async rules =>
+            {
+                Interlocked.Increment(ref saves);
+                await gate.Task;
+                return await data.SaveRules(rules);
+            },
+        });
+        settings.RulesInput = Starter.Replace("Starter", "Mine", StringComparison.Ordinal);
+
+        var saving = settings.SaveRulesCommand.ExecuteAsync(null);
+        settings.SaveRulesCommand.Execute(null);
+        settings.SaveDaysCommand.Execute(null);
+        Assert.Equal((true, "Saving and rescoring...", ""), (settings.IsSaving, settings.RulesMessage, settings.DaysMessage));
+        Assert.Equal(
+            [false, false, false, false, false],
+            new[] { settings.SaveDaysCommand.CanExecute(null), settings.SaveThresholdCommand.CanExecute(null), settings.SaveRulesCommand.CanExecute(null), settings.DiscardRulesCommand.CanExecute(null), settings.LoadStarterRulesCommand.CanExecute(null) });
+
+        gate.SetResult();
+        await saving;
+        Assert.Equal((1, 2L, false, true), (Volatile.Read(ref saves), _host.Scores?.GetActiveRuleSet()?.Version, settings.IsSaving, settings.SaveRulesCommand.CanExecute(null)));
+    }
+
+    [AvaloniaFact]
+    public async Task RulesThatFailToSaveAreReportedAndKept()
+    {
+        var settings = await Start(data => data with { SaveRules = _ => throw new InvalidOperationException("No.") });
+        settings.RulesInput = "{ typed";
+
+        await settings.SaveRulesCommand.ExecuteAsync(null);
+
+        Assert.Equal((1, "{ typed", "", false), (_writeFailures, settings.RulesInput, settings.RulesMessage, settings.IsSaving));
     }
 
     [AvaloniaFact]

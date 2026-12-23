@@ -1,8 +1,10 @@
+using System.Text;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using JobRadar.App.ViewModels;
 using JobRadar.App.Views;
 using JobRadar.Data;
+using JobRadar.Rating;
 
 namespace JobRadar.App;
 
@@ -110,14 +112,15 @@ internal static class SmokeRun
 
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
         var page = window.SettingsPage;
-        if (!page.DaysBox.IsEffectivelyVisible || page.DaysBox.Text != "7" || page.ThresholdBox.Text != "60")
+        var starter = Encoding.UTF8.GetString(DefaultRuleSet.Document);
+        if (!page.RulesBox.IsEffectivelyVisible || page.DaysBox.Text != "7" || page.ThresholdBox.Text != "60" || page.RulesBox.Text != starter)
         {
-            return Fail($"the Settings tab shows {page.DaysBox.Text} days and threshold {page.ThresholdBox.Text}, expected 7 and 60");
+            return Fail($"the Settings tab shows {page.DaysBox.Text} days, threshold {page.ThresholdBox.Text} and {page.RulesBox.Text?.Length} characters of rules, expected 7, 60 and the starter rules");
         }
 
         Console.WriteLine(
             $"PASS: instance lock held, started with the starter rules active, All view empty with '{ExpectedEmptyText}', Sources empty with '{SourcesViewModel.EmptyText}', " +
-            "Settings with 7 days and threshold 60");
+            "Settings with 7 days, threshold 60 and the starter rules");
         return 0;
     }
 

@@ -41,18 +41,18 @@ public sealed class SettingsPageTests : IAsyncDisposable
     {
         var (_, page) = await Show();
 
-        Assert.Equal(("7", "60", _folder), (page.DaysBox.Text, page.ThresholdBox.Text, page.DataFolderBox.Text));
+        Assert.Equal(("7", "60", Starter, _folder), (page.DaysBox.Text, page.ThresholdBox.Text, page.RulesBox.Text, page.DataFolderBox.Text));
         Assert.True(page.DataFolderBox.IsReadOnly);
         Assert.Equal("Saved postings are always kept. A shorter time takes effect at the next hourly cleanup.", AutomationProperties.GetHelpText(page.DaysBox));
         var controls = page.GetVisualDescendants().OfType<Control>().Where(c => c.TemplatedParent is null && c is TextBox or Button { TemplatedParent: null }).ToList();
-        Assert.Equal(5, controls.Count);
+        Assert.Equal(9, controls.Count);
         Assert.All(controls, c =>
         {
             Assert.False(string.IsNullOrEmpty(AutomationProperties.GetName(c) ?? (c as Button)?.Content as string), c.Name);
             Assert.False(string.IsNullOrEmpty(AutomationProperties.GetHelpText(c)), c.Name);
         });
         Assert.All(
-            new[] { page.DaysHintText, page.DaysMessageText, page.ThresholdHintText, page.ThresholdMessageText },
+            new[] { page.DaysHintText, page.DaysMessageText, page.ThresholdHintText, page.ThresholdMessageText, page.RulesMessageText },
             t => Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(t)));
     }
 
@@ -73,7 +73,7 @@ public sealed class SettingsPageTests : IAsyncDisposable
         await Until(() => page.ThresholdMessageText.Text == "Saved. Every posting was rescored." && page.SaveThresholdButton.IsFocused);
 
         await Until(() => model.Current?.Rows.Count == 1);
-        Assert.Equal(Starter.Replace("\"threshold\": 60", "\"threshold\": 70", StringComparison.Ordinal), ActiveRules);
+        Assert.Equal((Starter.Replace("\"threshold\": 60", "\"threshold\": 70", StringComparison.Ordinal), ActiveRules), (page.RulesBox.Text, page.RulesBox.Text));
     }
 
     [AvaloniaFact]
@@ -94,6 +94,43 @@ public sealed class SettingsPageTests : IAsyncDisposable
     }
 
     [AvaloniaFact]
+    public async Task TwoProblemsShowAsTwoEntriesBelowTheTypedRules()
+    {
+        var (window, page) = await Show();
+        var typed = Starter.Replace("\"Starter\"", "\"\"", StringComparison.Ordinal).Replace("\"threshold\": 60", "\"threshold\": 101", StringComparison.Ordinal);
+        page.RulesBox.Text = typed;
+
+        page.SaveRulesButton.Focus();
+        Press(window, PhysicalKey.Space);
+        await Until(() => page.RulesMessageText.Text == "Not saved. Fix these 2 problems:");
+
+        Assert.Equal(
+            ["/name: is missing.", "/threshold: must be from 0 to 100."], page.ProblemList.GetVisualDescendants().OfType<SelectableTextBlock>().Select(t => t.Text));
+        Assert.Equal((typed, Starter), (page.RulesBox.Text, ActiveRules));
+    }
+
+    [AvaloniaFact]
+    public async Task RuleEditsSurviveATabSwitchAndHoldTheThresholdBack()
+    {
+        var (window, page) = await Show();
+        page.RulesBox.Focus();
+        page.RulesBox.CaretIndex = 0;
+        window.KeyTextInput("x");
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal((false, "Save or discard your rule changes first."), (page.SaveThresholdButton.IsEffectivelyEnabled, page.ThresholdHintText.Text));
+
+        window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control);
+        Assert.Same(window.PostingsTab, window.Tabs.SelectedItem);
+        window.Tabs.SelectedItem = window.SettingsTab;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Equal("x" + Starter, page.RulesBox.Text);
+
+        page.DiscardRulesButton.Focus();
+        Press(window, PhysicalKey.Space);
+        Assert.Equal((Starter, true, false), (page.RulesBox.Text, page.SaveThresholdButton.IsEffectivelyEnabled, page.ThresholdHintText.IsVisible));
+    }
+
+    [AvaloniaFact]
     public async Task UnsavedDaysSurviveATabSwitchAndAFailedSaveShowsInTheStatusLine()
     {
         var (window, page) = await Show(data => data with { SetDays = _ => throw new InvalidOperationException("No.") });
@@ -110,6 +147,36 @@ public sealed class SettingsPageTests : IAsyncDisposable
         Press(window, PhysicalKey.Space);
         await Until(() => window.StatusText.Text == "Couldn't save that change." && page.SaveDaysButton.IsFocused);
         Assert.Equal("30", page.DaysBox.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task SavingRulesChangesCurated()
+    {
+        var (window, page) = await Show();
+        var model = Assert.IsType<MainWindowViewModel>(window.DataContext);
+        await model.SwitchTo(PostingView.Curated);
+        Assert.Equal(2, model.Current?.Rows.Count);
+        page.RulesBox.Text = Starter.Replace("\"threshold\": 60", "\"threshold\": 70", StringComparison.Ordinal);
+
+        page.SaveRulesButton.Focus();
+        Press(window, PhysicalKey.Space);
+        await Until(() => page.RulesMessageText.Text == "Saved. Every posting was rescored." && page.SaveRulesButton.IsFocused);
+
+        await Until(() => model.Current?.Rows.Count == 1);
+        Assert.Equal("70", page.ThresholdBox.Text);
+    }
+
+    [AvaloniaFact]
+    public async Task RulesThatFailToSaveKeepTheirText()
+    {
+        var (window, page) = await Show(data => data with { SaveRules = _ => throw new InvalidOperationException("No.") });
+        page.RulesBox.Text = "{ typed";
+
+        page.SaveRulesButton.Focus();
+        Press(window, PhysicalKey.Space);
+        await Until(() => window.StatusText.Text == "Couldn't save that change.");
+
+        Assert.Equal("{ typed", page.RulesBox.Text);
     }
 
     private static void Press(MainWindow window, PhysicalKey key)

@@ -6,7 +6,10 @@ using JobRadar.App.ViewModels;
 
 namespace JobRadar.App.Views;
 
-/// <summary>Puts keyboard focus back on the button that started a save, which loses it while the buttons are off.</summary>
+/// <summary>
+/// Puts keyboard focus back on the button that started a save, which loses it while the buttons are off, and scrolls
+/// to the problems when a save is rejected.
+/// </summary>
 public sealed partial class SettingsView : UserControl
 {
     private SettingsViewModel? _model;
@@ -33,6 +36,11 @@ public sealed partial class SettingsView : UserControl
     // Raised before the commands turn the buttons off, so the button still has focus when a save starts.
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(SettingsViewModel.Problems))
+        {
+            Dispatcher.UIThread.Post(() => ProblemList.BringIntoView(), DispatcherPriority.Background);
+        }
+
         if (e.PropertyName != nameof(SettingsViewModel.IsSaving) || _model is not { } model)
         {
             return;

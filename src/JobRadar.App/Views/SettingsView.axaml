@@ -47,6 +47,29 @@
         <TextBox x:Name="DataFolderBox" Text="{Binding DataFolder, Mode=OneWay}" IsReadOnly="True"
                  AutomationProperties.Name="Data folder" AutomationProperties.HelpText="Where Job Radar keeps its data; read-only" />
       </StackPanel>
+      <StackPanel Spacing="8">
+        <TextBlock Text="Rules" FontWeight="SemiBold" />
+        <TextBox x:Name="RulesBox" Text="{Binding RulesInput}" IsReadOnly="{Binding IsSaving}" AcceptsReturn="True" TextWrapping="NoWrap"
+                 FontFamily="monospace" Height="320" VerticalContentAlignment="Top"
+                 ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.AllowAutoHide="False"
+                 AutomationProperties.Name="Rules as JSON" AutomationProperties.HelpText="The rules that score postings. Tab moves on to the buttons." />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button x:Name="SaveRulesButton" Content="Save rules" Command="{Binding SaveRulesCommand}"
+                  AutomationProperties.HelpText="Checks the rules, then saves them and rescores every posting" />
+          <Button x:Name="DiscardRulesButton" Content="Discard changes" Command="{Binding DiscardRulesCommand}"
+                  AutomationProperties.HelpText="Shows the active rules again" />
+          <Button x:Name="LoadStarterRulesButton" Content="Load starter rules" Command="{Binding LoadStarterRulesCommand}"
+                  AutomationProperties.HelpText="Fills the editor with the starter rules; nothing is saved until you save them" />
+        </StackPanel>
+        <TextBlock x:Name="RulesMessageText" Text="{Binding RulesMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <ItemsControl x:Name="ProblemList" ItemsSource="{Binding Problems}" AutomationProperties.Name="Problems in the rules">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" AutomationProperties.LiveSetting="Polite" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
     </StackPanel>
   </ScrollViewer>
 </UserControl>
