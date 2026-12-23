@@ -5,6 +5,7 @@
              x:DataType="vm:CreditsViewModel">
   <ScrollViewer>
     <StackPanel Spacing="20" Margin="0,0,12,0">
+      <SelectableTextBlock x:Name="VersionText" Text="{x:Static vm:CreditsViewModel.VersionText}" FontWeight="SemiBold" />
       <StackPanel Spacing="6">
         <TextBlock Text="Job boards" FontWeight="SemiBold" />
         <ItemsControl x:Name="BoardCredits" ItemsSource="{Binding Boards}" AutomationProperties.Name="Job boards">

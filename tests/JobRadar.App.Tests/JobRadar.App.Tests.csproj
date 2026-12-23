@@ -26,6 +26,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The version the build was given, so the Credits test doesn't work it out the way the app does. -->
+    <AssemblyMetadata Include="BuiltVersion" Value="$(Version)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../../src/JobRadar.App/JobRadar.App.csproj" />
   </ItemGroup>
 </Project>

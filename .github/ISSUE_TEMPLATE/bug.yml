@@ -7,7 +7,7 @@ body:
     id: version
     attributes:
       label: Job Radar version
-      description: Shown in Settings, or the release you downloaded.
+      description: Shown on the Credits tab, or the release you downloaded.
     validations:
       required: true
   - type: dropdown
@@ -52,5 +52,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Remove any personal data first, and never paste your API token.
+      description: Remove any personal data first.
       render: text
