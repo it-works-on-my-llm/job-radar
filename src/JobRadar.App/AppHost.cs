@@ -53,6 +53,8 @@ public sealed class AppHost : IAsyncDisposable
 
     public SourceStore? Sources { get; private set; }
 
+    public SettingStore? Settings { get; private set; }
+
     public PostingViewStore? Views { get; private set; }
 
     /// <summary>Postings the scorer couldn't score since the host started.</summary>
@@ -72,8 +74,8 @@ public sealed class AppHost : IAsyncDisposable
 
     /// <summary>
     /// Opens the database (backing up and migrating it), installs the starter rules, scores every stored posting under
-    /// the active rules as of now, prunes, then starts fetching and the hourly prune and rescore, reporting each step. The caller
-    /// runs it off the UI thread. A <see cref="SchemaTooNewException"/> propagates as is, with the file untouched;
+    /// the active rules as of now, prunes with the stored posting window, then starts fetching and the hourly prune and
+    /// rescore, reporting each step. The caller runs it off the UI thread. A <see cref="SchemaTooNewException"/> propagates as is, with the file untouched;
     /// anything else propagates after what was opened is shut down.
     /// </summary>
     public async Task StartAsync(string? dataDirectoryOverride, TimeProvider time, IProgress<string>? progress = null, CancellationToken cancellationToken = default)
@@ -93,6 +95,7 @@ public sealed class AppHost : IAsyncDisposable
                 new PostingStore(database.Writer, database.Reader), new ScoreStore(database.Writer, database.Reader),
                 new SourceStore(database.Writer, database.Reader, time));
             (Postings, Scores, Sources, Views) = (postings, scores, sources, new PostingViewStore(database.Writer, database.Reader));
+            var settings = Settings = new SettingStore(database.Writer, database.Reader, time);
 
             progress?.Report("Installing the starter rules");
             await DefaultRuleSet.EnsureInstalledAsync(scores, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
@@ -102,7 +105,7 @@ public sealed class AppHost : IAsyncDisposable
 
             progress?.Report("Pruning old postings");
             _pruner = new Pruner(database.Writer);
-            await _pruner.PruneAsync(time.GetUtcNow(), cancellationToken: cancellationToken).ConfigureAwait(false);
+            await _pruner.PruneAsync(time.GetUtcNow(), settings.PostingWindowDays, cancellationToken).ConfigureAwait(false);
 
             progress?.Report("Starting fetching");
             var fetcher = _fetcher = _createFetcher(time);
@@ -229,16 +232,16 @@ public sealed class AppHost : IAsyncDisposable
         }
     }
 
-    // One hourly run: prune, then rescore every stored posting as of now, so scores that depend on age stay current,
-    // then tell the lists. Each failure is counted, never thrown, and doesn't skip the other step; the timer is one-shot
+    // One hourly run: prune with the posting window stored now, then rescore every stored posting as of now, so scores
+    // that depend on age stay current, then tell the lists. Each failure is counted, never thrown, and doesn't skip the other step; the timer is one-shot
     // and re-armed here, so runs, and the prunes and rescores in them, never overlap.
     private async Task HourlyRunAsync(TimeProvider time)
     {
         try
         {
-            if (_pruner is { } pruner)
+            if (_pruner is { } pruner && Settings is { } settings)
             {
-                await pruner.PruneAsync(time.GetUtcNow()).ConfigureAwait(false);
+                await pruner.PruneAsync(time.GetUtcNow(), settings.PostingWindowDays).ConfigureAwait(false);
             }
         }
 #pragma warning disable CA1031 // A failed prune must not stop the app or later runs; it's counted.
