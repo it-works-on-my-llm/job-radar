@@ -4,7 +4,8 @@ namespace JobRadar.Data.Tests;
 
 public sealed class InstanceLockTests : IDisposable
 {
-    private static readonly TimeSpan _timeout = TimeSpan.FromSeconds(30);
+    // Long, because a busy Windows runner can take over 30 seconds to start PowerShell.
+    private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(2);
 
     private readonly string _folder = Directory.CreateTempSubdirectory("jobradar-lock-").FullName;
 
