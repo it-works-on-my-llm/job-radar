@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Threading;
 using JobRadar.App.ViewModels;
 using JobRadar.App.Views;
+using JobRadar.Core;
 using JobRadar.Data;
 using JobRadar.Rating;
 
@@ -12,7 +13,7 @@ namespace JobRadar.App;
 /// The --smoke mode: opens the main window, waits for it to render, checks that the instance lock
 /// refuses a second holder, waits for the app host to start in the temporary data folder with the
 /// starter rules active and for the empty All view to load, then shows the Sources tab and checks its empty message, and
-/// the Settings tab and checks its starting values and the Credits tab and checks its credits, and exits with 0 on success.
+/// the Settings tab and checks its starting values and the Credits tab and checks its version and credits, and exits with 0 on success.
 /// </summary>
 internal static class SmokeRun
 {
@@ -120,6 +121,12 @@ internal static class SmokeRun
 
         window.Tabs.SelectedItem = window.CreditsTab;
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
+        var version = window.CreditsPage.VersionText;
+        if (!version.IsEffectivelyVisible || version.Text != CreditsViewModel.VersionText || AppInfo.Version == AppInfo.UnknownVersion)
+        {
+            return Fail($"the Credits tab shows the version '{version.Text}', expected '{CreditsViewModel.VersionText}' with a known version");
+        }
+
         var credits = window.CreditsPage.BoardCredits;
         if (!credits.IsEffectivelyVisible || credits.ItemCount == 0 || credits.ItemCount != host.Credits.Distinct(StringComparer.Ordinal).Count())
         {
@@ -129,7 +136,7 @@ internal static class SmokeRun
         Console.WriteLine(
             $"PASS: instance lock held, started with the starter rules active, All view empty with '{ExpectedEmptyText}', Sources empty with '{SourcesViewModel.EmptyText}', " +
             "Settings with 7 days, threshold 60 and the starter rules, " +
-            $"Credits with {credits.ItemCount} board systems");
+            $"Credits with '{version.Text}' and {credits.ItemCount} board systems");
         return 0;
     }
 

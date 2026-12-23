@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -35,6 +36,21 @@ public sealed class CreditsPageTests
         Assert.Contains("Postings belong to the companies and boards that publish them. Job Radar isn't affiliated with any of them.", shown);
         Assert.Contains("Job Radar is released under the MIT License. Third-party notices are in THIRD-PARTY-NOTICES.txt, included with the app.", shown);
         Assert.DoesNotContain(window.CreditsPage.GetVisualDescendants(), v => v is HyperlinkButton or Image);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void ThePageStartsWithTheBuiltVersionAsSelectableText()
+    {
+        var built = typeof(CreditsPageTests).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().Single(a => a.Key == "BuiltVersion").Value;
+        Assert.False(string.IsNullOrEmpty(built));
+        var window = new MainWindow { DataContext = new MainWindowViewModel { Credits = new([]) } };
+        window.Show();
+        window.Tabs.SelectedItem = window.CreditsTab;
+        Dispatcher.UIThread.RunJobs();
+
+        var first = window.CreditsPage.GetVisualDescendants().OfType<TextBlock>().First(t => t.IsEffectivelyVisible);
+        Assert.Equal($"Job Radar {built}", Assert.IsType<SelectableTextBlock>(first).Text);
         window.Close();
     }
 }
