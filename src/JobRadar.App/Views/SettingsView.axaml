@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:JobRadar.App.ViewModels"
+             x:Class="JobRadar.App.Views.SettingsView"
+             x:DataType="vm:SettingsViewModel">
+  <ScrollViewer>
+    <StackPanel Spacing="12" Margin="0,0,12,0">
+      <Grid ColumnDefinitions="*,24,*">
+        <StackPanel Spacing="6">
+          <TextBlock Text="Days to keep" FontWeight="SemiBold" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox x:Name="DaysBox" Width="96" Text="{Binding DaysInput}" IsReadOnly="{Binding IsSaving}"
+                     AutomationProperties.Name="Days to keep" AutomationProperties.HelpText="{Binding #DaysHelp.Text}">
+              <TextBox.KeyBindings>
+                <KeyBinding Gesture="Enter" Command="{Binding SaveDaysCommand}" />
+              </TextBox.KeyBindings>
+            </TextBox>
+            <Button x:Name="SaveDaysButton" Content="Save" Command="{Binding SaveDaysCommand}"
+                    AutomationProperties.Name="Save days to keep" AutomationProperties.HelpText="Saves a whole number from 1 to 90" />
+          </StackPanel>
+          <TextBlock x:Name="DaysHelp" TextWrapping="Wrap"
+                     Text="Saved postings are always kept. A shorter time takes effect at the next hourly cleanup." />
+          <TextBlock x:Name="DaysHintText" Text="{Binding DaysHint}" IsVisible="{Binding DaysHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="DaysMessageText" Text="{Binding DaysMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+      </Grid>
+      <StackPanel Spacing="6">
+        <TextBlock Text="Data folder" FontWeight="SemiBold" />
+        <TextBox x:Name="DataFolderBox" Text="{Binding DataFolder, Mode=OneWay}" IsReadOnly="True"
+                 AutomationProperties.Name="Data folder" AutomationProperties.HelpText="Where Job Radar keeps its data; read-only" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

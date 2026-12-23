@@ -53,6 +53,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     public partial SourcesViewModel? Sources { get; private set; }
 
+    /// <summary>The Settings page, null until the data is open.</summary>
+    [ObservableProperty]
+    public partial SettingsViewModel? Settings { get; private set; }
+
     /// <summary>Filters the list on show as it's typed.</summary>
     [ObservableProperty]
     public partial string Search { get; set; } = "";
@@ -88,8 +92,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    /// <summary>Shows the stored postings once the data is open, starting with All, and the boards when given.</summary>
-    public Task ShowAsync(PostingData data, SourcesData? sources = null)
+    /// <summary>Shows the stored postings once the data is open, starting with All, and the boards and settings when given.</summary>
+    public Task ShowAsync(PostingData data, SourcesData? sources = null, SettingsData? settings = null)
     {
         ArgumentNullException.ThrowIfNull(data);
         (_all, _curated) = (new(PostingView.All, data, _time), new(PostingView.Curated, data, _time));
@@ -99,14 +103,22 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _curated.PropertyChanged += OnListChanged;
         Detail = new(data.ReadDetail, uri => OpenUri(uri));
         Current = CurrentView == PostingView.All ? _all : _curated;
+        var loading = new List<Task> { Current.ReloadAsync() };
         if (sources is not null)
         {
             Sources = new(sources, _time);
             Sources.WriteFailed += OnWriteFailed;
-            return Task.WhenAll(Current.ReloadAsync(), Sources.ReloadAsync());
+            loading.Add(Sources.ReloadAsync());
         }
 
-        return Current.ReloadAsync();
+        if (settings is not null)
+        {
+            Settings = new(settings);
+            Settings.WriteFailed += OnWriteFailed;
+            loading.Add(Settings.LoadAsync());
+        }
+
+        return Task.WhenAll(loading);
     }
 
     /// <summary>Reloads the list on show and the boards after a fetch run. Safe on any thread: it posts to the UI thread.</summary>

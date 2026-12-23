@@ -10,7 +10,7 @@ namespace JobRadar.App;
 /// The --smoke mode: opens the main window, waits for it to render, checks that the instance lock
 /// refuses a second holder, waits for the app host to start in the temporary data folder with the
 /// starter rules active and for the empty All view to load, then shows the Sources tab and checks its empty message, and
-/// exits with 0 on success.
+/// the Settings tab and checks its starting values, and exits with 0 on success.
 /// </summary>
 internal static class SmokeRun
 {
@@ -102,7 +102,22 @@ internal static class SmokeRun
             return Fail($"the Sources tab shows {window.SourcesPage.BoardList.ItemCount} boards and '{empty.Text}', expected none and '{SourcesViewModel.EmptyText}'");
         }
 
-        Console.WriteLine($"PASS: instance lock held, started with the starter rules active, All view empty with '{ExpectedEmptyText}', Sources empty with '{SourcesViewModel.EmptyText}'");
+        window.Tabs.SelectedItem = window.SettingsTab;
+        while (model.Settings is not { IsLoaded: true })
+        {
+            await Task.Delay(50);
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
+        var page = window.SettingsPage;
+        if (!page.DaysBox.IsEffectivelyVisible || page.DaysBox.Text != "7")
+        {
+            return Fail($"the Settings tab shows {page.DaysBox.Text} days, expected 7");
+        }
+
+        Console.WriteLine(
+            $"PASS: instance lock held, started with the starter rules active, All view empty with '{ExpectedEmptyText}', Sources empty with '{SourcesViewModel.EmptyText}', " +
+            "Settings with 7 days");
         return 0;
     }
 
