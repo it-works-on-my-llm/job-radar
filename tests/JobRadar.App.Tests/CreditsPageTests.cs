@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
@@ -20,7 +19,7 @@ public sealed class CreditsPageTests
         window.Tabs.SelectedItem = window.CreditsTab;
         Dispatcher.UIThread.RunJobs();
         var shown = window.CreditsPage.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
-        var readme = await File.ReadAllTextAsync(Path.Join(Root(), "README.md"), TestContext.Current.CancellationToken);
+        var readme = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "README.md"), TestContext.Current.CancellationToken);
         var sources = readme[readme.IndexOf("## Data sources", StringComparison.Ordinal)..readme.IndexOf("## License", StringComparison.Ordinal)];
 
         var definitions = BuiltInDefinitions.Load().Values;
@@ -38,6 +37,4 @@ public sealed class CreditsPageTests
         Assert.DoesNotContain(window.CreditsPage.GetVisualDescendants(), v => v is HyperlinkButton or Image);
         window.Close();
     }
-
-    private static string Root([CallerFilePath] string file = "") => Path.GetFullPath(Path.Join(Path.GetDirectoryName(file), "..", ".."));
 }
