@@ -73,6 +73,16 @@ public sealed class SourceRunnerTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task AFailedPageSavesItsStatusCode()
+    {
+        _stub.On(Jobs, _ => new HttpResponseMessage(HttpStatusCode.NotFound));
+        await Add("example-ats", "acme");
+        await using var scheduler = await Started();
+
+        Assert.Equal([(0, (int)StopReason.FailedPage, (int)FetchOutcome.NotFound, 404)], SavedRuns());
+    }
+
+    [Fact]
     public async Task AnUnknownDefinitionSavesABuildErrorRun()
     {
         await Add("missing-ats", "acme");

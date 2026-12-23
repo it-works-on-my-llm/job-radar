@@ -57,10 +57,11 @@ public sealed class SourceRunner
         var run = await ListFetcher.FetchAsync(definition, source.BoardKey, _fetcher, conditional, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
-        // 304 marks a not-modified run, so the store keeps the board's validators.
+        // 304 marks a not-modified run, so the store keeps the board's validators; a failed page's own status is kept
+        // so the Sources page can show it.
         var record = new FetchRunRecord(
             source.Id, started, _time.GetUtcNow(), run.Pages, run.Postings.Count, run.Skipped, run.Complete,
-            (int)run.StopReason, (int?)run.Failure, run.NotModified ? NotModified : null);
+            (int)run.StopReason, (int?)run.Failure, run.NotModified ? NotModified : run.FailureStatusCode);
         await _store.SaveRunAsync(record, run.ETag, run.LastModified, cancellationToken).ConfigureAwait(false);
         await _onRun(source, run, cancellationToken).ConfigureAwait(false);
     }
