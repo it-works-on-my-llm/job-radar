@@ -191,6 +191,69 @@ public sealed class FetchSchedulerTests : IAsyncDisposable
         Assert.Single(_starts);
     }
 
+    [Fact]
+    public async Task FetchNowAsARunEndsIsNeverLost()
+    {
+        var b = await Add("b", true);
+        FetchScheduler? scheduler = null;
+        var asked = 0;
+        _behavior = (_, _) =>
+        {
+            // The last thing the run does, so it ends before the loop can wake up and see the request.
+            if (scheduler is not null && asked < 50 && scheduler.FetchNow(b))
+            {
+                asked++;
+            }
+
+            return Task.CompletedTask;
+        };
+        await using var started = scheduler = new FetchScheduler(_store, Record, _time, new Random(7));
+        scheduler.Start();
+        await ManualTime.Until(() => scheduler.IsIdle);
+        Assert.Equal((50, 51), (asked, Runs("b")));
+    }
+
+    [Fact]
+    public async Task TwoPressesDuringOneRunLeadToOneMoreRun()
+    {
+        var b = await Add("b", true);
+        var release = new TaskCompletionSource();
+        _behavior = (_, ct) => release.Task.WaitAsync(ct);
+        await using var scheduler = new FetchScheduler(_store, Record, _time, new Random(7));
+        scheduler.Start();
+        await ManualTime.Until(() => Runs("b") == 1);
+
+        Assert.True(scheduler.FetchNow(b));
+        Assert.True(scheduler.FetchNow(b));
+        release.SetResult();
+        await ManualTime.Until(() => scheduler.IsIdle);
+
+        Assert.Equal(2, Runs("b"));
+        Assert.False(_overlapped);
+    }
+
+    [Fact]
+    public async Task ABoardTurnedOffDuringItsRunIsNotFetchedAgain()
+    {
+        var b = await Add("b", true);
+        var release = new TaskCompletionSource();
+        _behavior = (_, ct) => release.Task.WaitAsync(ct);
+        await using var scheduler = new FetchScheduler(_store, Record, _time, new Random(7));
+        scheduler.Start();
+        await ManualTime.Until(() => Runs("b") == 1);
+
+        // Asked for before it was turned off, so the request goes with the board.
+        Assert.True(scheduler.FetchNow(b));
+        await _store.SetStatusAsync(b, SourceStatus.Disabled, TestContext.Current.CancellationToken);
+        scheduler.Refresh();
+        Assert.False(scheduler.FetchNow(b));
+        release.SetResult();
+        await ManualTime.Until(() => scheduler.IsIdle);
+        await Step(scheduler, FetchScheduler.Interval, 4);
+
+        Assert.Equal(1, Runs("b"));
+    }
+
     private async Task<FetchScheduler> Started(int workers = 6)
     {
         var scheduler = new FetchScheduler(_store, Record, _time, new Random(7), workers);
