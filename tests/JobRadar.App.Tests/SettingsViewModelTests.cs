@@ -1,6 +1,8 @@
+using System.Text;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using JobRadar.App.ViewModels;
+using JobRadar.Rating;
 using JobRadar.Sources.Http;
 using JobRadar.Sources.Tests;
 using Microsoft.Data.Sqlite;
@@ -12,6 +14,10 @@ public sealed class SettingsViewModelTests : IAsyncDisposable
     private readonly string _folder = Directory.CreateTempSubdirectory("jobradar-settings-tests-").FullName;
     private readonly AppHost _host = new(_ => new HttpFetcher(new StubHandler()));
     private int _writeFailures;
+
+    private static string Starter => Encoding.UTF8.GetString(DefaultRuleSet.Document);
+
+    private string? ActiveRules => _host.Scores?.GetActiveRuleSet()?.Document;
 
     public async ValueTask DisposeAsync()
     {
@@ -25,8 +31,8 @@ public sealed class SettingsViewModelTests : IAsyncDisposable
     {
         var settings = await Start();
 
-        Assert.Equal(("7", _folder), (settings.DaysInput, settings.DataFolder));
-        Assert.Equal((true, ""), (settings.IsLoaded, settings.DaysHint));
+        Assert.Equal(("7", "60", _folder), (settings.DaysInput, settings.ThresholdInput, settings.DataFolder));
+        Assert.Equal((true, "", ""), (settings.IsLoaded, settings.DaysHint, settings.ThresholdHint));
     }
 
     [AvaloniaFact]
@@ -98,6 +104,58 @@ public sealed class SettingsViewModelTests : IAsyncDisposable
         await settings.SaveDaysCommand.ExecuteAsync(null);
 
         Assert.Equal((1, "30", "", false), (_writeFailures, settings.DaysInput, settings.DaysMessage, settings.IsSaving));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("-1")]
+    [InlineData("100.01")]
+    [InlineData("60.125")]
+    [InlineData("high")]
+    public async Task AThresholdOutOfRangeCannotBeSaved(string typed)
+    {
+        var settings = await Start();
+        settings.ThresholdInput = typed;
+
+        Assert.Equal((false, SettingsViewModel.ThresholdRangeText), (settings.SaveThresholdCommand.CanExecute(null), settings.ThresholdHint));
+        await settings.SaveThresholdCommand.ExecuteAsync(null);
+        Assert.Equal(Starter, ActiveRules);
+    }
+
+    [AvaloniaFact]
+    public async Task AThresholdThatFailsToSaveIsReportedAndKept()
+    {
+        var settings = await Start(data => data with { SetThreshold = _ => throw new InvalidOperationException("No.") });
+        settings.ThresholdInput = "70";
+
+        await settings.SaveThresholdCommand.ExecuteAsync(null);
+
+        Assert.Equal((1, "70", "", false), (_writeFailures, settings.ThresholdInput, settings.ThresholdMessage, settings.IsSaving));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("72.5")]
+    [InlineData("72,5")]
+    public async Task TheThresholdIsSavedAndTheRestOfTheRulesStays(string typed)
+    {
+        var settings = await Start();
+        settings.ThresholdInput = typed;
+
+        await settings.SaveThresholdCommand.ExecuteAsync(null);
+
+        var expected = Starter.Replace("\"threshold\": 60", "\"threshold\": 72.5", StringComparison.Ordinal);
+        Assert.Equal((SettingsViewModel.RescoredText, expected), (settings.ThresholdMessage, ActiveRules));
+        Assert.Equal("72.5", settings.ThresholdInput);
+    }
+
+    [AvaloniaFact]
+    public async Task ASaveWhoseRescoreFailsDoesNotClaimItWorked()
+    {
+        var settings = await Start(data => data with { SetThreshold = _ => Task.FromResult(new RulesSave(new(SaveRulesOutcome.Saved, []), Rescored: false)) });
+        settings.ThresholdInput = "70";
+
+        await settings.SaveThresholdCommand.ExecuteAsync(null);
+
+        Assert.Equal(SettingsViewModel.RescoreLaterText, settings.ThresholdMessage);
     }
 
     [AvaloniaFact]

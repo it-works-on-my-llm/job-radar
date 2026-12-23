@@ -24,6 +24,23 @@
                      TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
           <TextBlock x:Name="DaysMessageText" Text="{Binding DaysMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
         </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="6">
+          <TextBlock Text="Curated threshold" FontWeight="SemiBold" />
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBox x:Name="ThresholdBox" Width="96" Text="{Binding ThresholdInput}" IsReadOnly="{Binding IsSaving}"
+                     AutomationProperties.Name="Curated threshold" AutomationProperties.HelpText="{Binding #ThresholdHelp.Text}">
+              <TextBox.KeyBindings>
+                <KeyBinding Gesture="Enter" Command="{Binding SaveThresholdCommand}" />
+              </TextBox.KeyBindings>
+            </TextBox>
+            <Button x:Name="SaveThresholdButton" Content="Save" Command="{Binding SaveThresholdCommand}"
+                    AutomationProperties.Name="Save Curated threshold" AutomationProperties.HelpText="Saves a number from 0 to 100, with up to two decimals" />
+          </StackPanel>
+          <TextBlock x:Name="ThresholdHelp" Text="Postings that score this much or more are Curated." TextWrapping="Wrap" />
+          <TextBlock x:Name="ThresholdHintText" Text="{Binding ThresholdHint}" IsVisible="{Binding ThresholdHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                     TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+          <TextBlock x:Name="ThresholdMessageText" Text="{Binding ThresholdMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
       </Grid>
       <StackPanel Spacing="6">
         <TextBlock Text="Data folder" FontWeight="SemiBold" />
