@@ -42,6 +42,7 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
     private List<PostingRowViewModel> _loaded = [];
     private Task _loading = Task.CompletedTask;
     private bool _again;
+    private bool _showing;
     private string _search = "";
     private string _emptyMessage = "";
     private readonly HashSet<long> _viewed = [];
@@ -51,6 +52,12 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
 
     /// <summary>Raised on the UI thread after a posting was saved, unsaved or dismissed; marking one seen isn't a change the user made.</summary>
     public event EventHandler? WriteSucceeded;
+
+    /// <summary>
+    /// Raised on the UI thread when <see cref="Selected"/> changed. Replacing the rows clears and restores the selection
+    /// on the way, so that raises this once, when it's settled.
+    /// </summary>
+    public event EventHandler? SelectionChanged;
 
     public PostingView View => view;
 
@@ -120,10 +127,13 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
 
     private void Show(string search, long? keep)
     {
+        _showing = true;
         _search = search;
         Rows = string.IsNullOrWhiteSpace(search) ? _loaded : [.. _loaded.Where(row => row.Matches(search.Trim()))];
         EmptyMessage = _loaded.Count > 0 && Rows.Count == 0 ? $"No postings match '{search.Trim()}'." : _emptyMessage;
         Selected = Rows.FirstOrDefault(row => row.Id == keep);
+        _showing = false;
+        SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Saves the selected posting, or unsaves it if it's saved.</summary>
@@ -162,6 +172,11 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
         if (value is not null && _viewed.Add(value.Id))
         {
             _ = MarkViewedAsync(value.Id);
+        }
+
+        if (!_showing)
+        {
+            SelectionChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 

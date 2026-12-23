@@ -114,8 +114,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _curated.WriteFailed += OnWriteFailed;
         _all.WriteSucceeded += OnWriteSucceeded;
         _curated.WriteSucceeded += OnWriteSucceeded;
-        _all.PropertyChanged += OnListChanged;
-        _curated.PropertyChanged += OnListChanged;
+        _all.SelectionChanged += OnSelectionChanged;
+        _curated.SelectionChanged += OnSelectionChanged;
         Detail = new(data.ReadDetail, uri => OpenUri(uri));
         Current = CurrentView == PostingView.All ? _all : _curated;
         var loading = new List<Task> { Current.ReloadAsync() };
@@ -138,7 +138,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         return Task.WhenAll(loading);
     }
 
-    /// <summary>Reloads the list on show and the boards. Safe on any thread: it posts to the UI thread.</summary>
+    /// <summary>Reloads the list on show, the posting shown beside it and the boards. Safe on any thread: it posts to the UI thread.</summary>
     public void OnPostingsChanged() => OnPostingsChanged([]);
 
     /// <summary>As <see cref="OnPostingsChanged()"/>, and adds these postings to the banner; one it already counts isn't counted again.</summary>
@@ -152,6 +152,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
             var count => string.Create(CultureInfo.CurrentCulture, $"{count:N0} new Curated postings"),
         };
         _ = Current?.ReloadAsync();
+        _ = Detail?.RefreshAsync();
         _ = Sources?.ReloadAsync();
     });
 
@@ -207,9 +208,9 @@ public sealed partial class MainWindowViewModel : ObservableObject
     partial void OnCurrentChanged(PostingListViewModel? value) => _ = Detail?.ShowAsync(value?.Selected);
 
     // The pane follows the selection of the list on show.
-    private void OnListChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    private void OnSelectionChanged(object? sender, EventArgs e)
     {
-        if (sender is PostingListViewModel list && list == Current && e.PropertyName == nameof(PostingListViewModel.Selected))
+        if (sender is PostingListViewModel list && list == Current)
         {
             _ = Detail?.ShowAsync(list.Selected);
         }
