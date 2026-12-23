@@ -1,3 +1,4 @@
+using System.Text;
 using JobRadar.Data;
 using JobRadar.Extraction;
 using JobRadar.Rating;
@@ -18,10 +19,13 @@ public sealed class AppHost : IAsyncDisposable
     private readonly Func<TimeProvider, HttpFetcher> _createFetcher;
     private readonly IngestScorer _scorer;
     private readonly Lock _lock = new();
+    private readonly SemaphoreSlim _saving = new(1, 1);
+    private readonly CancellationTokenSource _stopSaving = new();
     private readonly IReadOnlyDictionary<string, CompiledDefinition> _definitions = BuiltInDefinitions.Load();
     private HttpFetcher? _fetcher;
     private FetchScheduler? _scheduler;
     private Pruner? _pruner;
+    private TimeProvider? _time;
     private ITimer? _hourlyTimer;
     private int _started;
     private int _disposed;
@@ -63,7 +67,7 @@ public sealed class AppHost : IAsyncDisposable
     /// <summary>Hourly prunes that failed; a failure doesn't stop the next one.</summary>
     public int PruneFailures => Volatile.Read(ref _pruneFailures);
 
-    /// <summary>Hourly rescores that failed; a failure doesn't stop the next one.</summary>
+    /// <summary>Rescores that failed, hourly or after saving rules; the next hourly run tries again.</summary>
     public int RescoreFailures => Volatile.Read(ref _rescoreFailures);
 
     /// <summary>The fetch scheduler, once started.</summary>
@@ -87,6 +91,7 @@ public sealed class AppHost : IAsyncDisposable
             throw new InvalidOperationException("The app host has already started.");
         }
 
+        _time = time;
         try
         {
             progress?.Report("Opening the database");
@@ -181,6 +186,28 @@ public sealed class AppHost : IAsyncDisposable
     /// <summary>Fetches an enabled board now; false if it isn't scheduled (turned off, unknown or not started).</summary>
     public bool FetchNow(long id) => _scheduler?.FetchNow(id) ?? false;
 
+    /// <summary>
+    /// Validates rules and, when they differ from the active ones, stores them as the new active version, scores every
+    /// stored posting under them as of now, deletes older versions' scores and raises <see cref="PostingsChanged"/>.
+    /// Rules that aren't valid store nothing. One save runs at a time. Once the rules are stored they stay: a failed
+    /// rescore is counted in <see cref="RescoreFailures"/> and the next hourly run repairs it, and only shutting down
+    /// stops it, for the next start to finish. Only after <see cref="StartAsync"/>; runs off the calling thread.
+    /// </summary>
+    public Task<SaveRulesResult> SaveRulesAsync(string json, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        return SaveRulesAsync(_ => json, cancellationToken);
+    }
+
+    /// <summary>
+    /// Changes only the active rules' threshold and saves them as <see cref="SaveRulesAsync(string, CancellationToken)"/>
+    /// does; the rest of the document keeps its text.
+    /// </summary>
+    public Task<SaveRulesResult> SetThresholdAsync(double threshold, CancellationToken cancellationToken = default) =>
+        SaveRulesAsync(
+            active => RuleSet.WithThreshold(active?.Document ?? throw new InvalidOperationException("There are no active rules."), threshold),
+            cancellationToken);
+
     /// <summary>The loaded definitions' ids and names, by name, for choosing a key's board type.</summary>
     public IReadOnlyList<(string Id, string Name)> BoardTypes =>
         [.. _definitions.Values.Select(d => (d.Definition.Id ?? "", d.Definition.Name ?? "")).OrderBy(t => t.Item2, StringComparer.CurrentCulture)];
@@ -189,13 +216,17 @@ public sealed class AppHost : IAsyncDisposable
     public IReadOnlyList<BoardStatus> ListBoards() =>
         Sources?.ListWithLastRun().Select(row => BoardStatus.From(row, _definitions)).ToList() ?? [];
 
-    /// <summary>Stops the hourly run, then the scheduler, the fetcher and the database. Safe to call twice and after a failed start.</summary>
+    /// <summary>Stops a running save and the hourly run, then the scheduler, the fetcher and the database. Safe to call twice and after a failed start.</summary>
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 1)
         {
             return;
         }
+
+        // Stops a save between batches and waits for it; keeping its turn stops any later one.
+        await _stopSaving.CancelAsync().ConfigureAwait(false);
+        await _saving.WaitAsync().ConfigureAwait(false);
 
         // Under the lock a timer callback takes, so no hourly run can start after the last one is read here.
         Task lastRun;
@@ -232,9 +263,78 @@ public sealed class AppHost : IAsyncDisposable
         }
     }
 
+    // The one path that changes the rules. The change is made from the active version while no other save runs, so two
+    // changes at once can't lose either.
+    private async Task<SaveRulesResult> SaveRulesAsync(Func<RuleSetVersion?, string> change, CancellationToken cancellationToken)
+    {
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
+        if (Scores is not { } scores || _scheduler is null || _time is not { } time)
+        {
+            throw new InvalidOperationException("The app host hasn't started.");
+        }
+
+        var stopping = _stopSaving.Token;
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, stopping);
+        await _saving.WaitAsync(linked.Token).ConfigureAwait(false);
+        try
+        {
+            return await Task.Run(async () =>
+            {
+                var active = scores.GetActiveRuleSet();
+                var json = change(active);
+                if (!RuleSet.TryLoad(Encoding.UTF8.GetBytes(json), out var document, out var errors))
+                {
+                    return new SaveRulesResult(SaveRulesOutcome.Rejected, errors);
+                }
+
+                if (json == active?.Document)
+                {
+                    return new SaveRulesResult(SaveRulesOutcome.Unchanged, []);
+                }
+
+                await scores.AddActiveRuleSetVersionAsync(document.Name ?? "", json, time.GetUtcNow(), linked.Token).ConfigureAwait(false);
+                await RescoreAsync(time, stopping).ConfigureAwait(false);
+                if (!stopping.IsCancellationRequested)
+                {
+                    PostingsChanged?.Invoke(this, EventArgs.Empty);
+                }
+
+                return new SaveRulesResult(SaveRulesOutcome.Saved, []);
+            }, linked.Token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _saving.Release();
+        }
+    }
+
+    // Scores every stored posting under the active rules as of now, then deletes other versions' scores. A failure is
+    // counted, never thrown, and the next hourly run starts over; shutting down isn't a failure, as every start rescores.
+    private async Task RescoreAsync(TimeProvider time, CancellationToken stopping)
+    {
+        try
+        {
+            if (Postings is { } postings && Scores is { } scores)
+            {
+                await postings.ScoreAllAsync(_scorer.Score, time.GetUtcNow(), cancellationToken: stopping).ConfigureAwait(false);
+                await scores.DeleteOldScoresAsync(cancellationToken: stopping).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+            // Shutdown.
+        }
+#pragma warning disable CA1031 // A failed rescore must not stop the app or later runs; it's counted.
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+#pragma warning restore CA1031
+        {
+            Interlocked.Increment(ref _rescoreFailures);
+        }
+    }
+
     // One hourly run: prune with the posting window stored now, then rescore every stored posting as of now, so scores
-    // that depend on age stay current, then tell the lists. Each failure is counted, never thrown, and doesn't skip the other step; the timer is one-shot
-    // and re-armed here, so runs, and the prunes and rescores in them, never overlap.
+    // that depend on age stay current, and delete older rules' scores, then tell the lists. Each failure is counted,
+    // never thrown, and doesn't skip the other step; the timer is one-shot and re-armed here, so runs never overlap.
     private async Task HourlyRunAsync(TimeProvider time)
     {
         try
@@ -251,20 +351,7 @@ public sealed class AppHost : IAsyncDisposable
             Interlocked.Increment(ref _pruneFailures);
         }
 
-        try
-        {
-            if (Postings is { } postings)
-            {
-                await postings.ScoreAllAsync(_scorer.Score, time.GetUtcNow()).ConfigureAwait(false);
-            }
-        }
-#pragma warning disable CA1031 // A failed rescore must not stop the app or later runs; it's counted.
-        catch (Exception exception) when (exception is not OutOfMemoryException)
-#pragma warning restore CA1031
-        {
-            Interlocked.Increment(ref _rescoreFailures);
-        }
-
+        await RescoreAsync(time, CancellationToken.None).ConfigureAwait(false);
         PostingsChanged?.Invoke(this, EventArgs.Empty);
         lock (_lock)
         {
