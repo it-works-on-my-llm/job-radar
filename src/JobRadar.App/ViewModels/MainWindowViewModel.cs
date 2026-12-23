@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,6 +18,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private readonly TimeProvider _time;
     private PostingListViewModel? _all;
     private PostingListViewModel? _curated;
+    private readonly HashSet<long> _newCurated = [];
 
     public MainWindowViewModel(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
 
@@ -48,6 +50,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
         get => CurrentView == PostingView.Curated;
         set => Choose(value, PostingView.Curated);
     }
+
+    /// <summary>The tab on show, by position; Postings is the first.</summary>
+    [ObservableProperty]
+    public partial int SelectedTab { get; set; }
+
+    /// <summary>How many new Curated postings arrived since the banner was last answered, in words; empty for none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNewCurated))]
+    public partial string NewCuratedText { get; private set; } = "";
+
+    public bool HasNewCurated => NewCuratedText.Length > 0;
 
     /// <summary>The Sources page, null until the data is open.</summary>
     [ObservableProperty]
@@ -125,9 +138,19 @@ public sealed partial class MainWindowViewModel : ObservableObject
         return Task.WhenAll(loading);
     }
 
-    /// <summary>Reloads the list on show and the boards after a fetch run. Safe on any thread: it posts to the UI thread.</summary>
-    public void OnPostingsChanged() => Dispatcher.UIThread.Post(() =>
+    /// <summary>Reloads the list on show and the boards. Safe on any thread: it posts to the UI thread.</summary>
+    public void OnPostingsChanged() => OnPostingsChanged([]);
+
+    /// <summary>As <see cref="OnPostingsChanged()"/>, and adds these postings to the banner; one it already counts isn't counted again.</summary>
+    public void OnPostingsChanged(IReadOnlyList<long> newCurated) => Dispatcher.UIThread.Post(() =>
     {
+        _newCurated.UnionWith(newCurated);
+        NewCuratedText = _newCurated.Count switch
+        {
+            0 => "",
+            1 => "1 new Curated posting",
+            var count => string.Create(CultureInfo.CurrentCulture, $"{count:N0} new Curated postings"),
+        };
         _ = Current?.ReloadAsync();
         _ = Sources?.ReloadAsync();
     });
@@ -144,6 +167,22 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Current = list;
         list.Filter(Search);
         return list.ReloadAsync();
+    }
+
+    /// <summary>Opens the Curated list on the Postings tab and clears the banner.</summary>
+    [RelayCommand]
+    private Task ShowNewCurated()
+    {
+        DismissNewCurated();
+        SelectedTab = 0;
+        return SwitchTo(PostingView.Curated);
+    }
+
+    [RelayCommand]
+    private void DismissNewCurated()
+    {
+        _newCurated.Clear();
+        NewCuratedText = "";
     }
 
     [RelayCommand]

@@ -147,8 +147,8 @@ public sealed class PrunerTests : IAsyncDisposable
 
     private Task<long> Source(string board = "acme") => _sources.AddSourceAsync("example-ats", board, null, Ct);
 
-    private Task<IngestCounts> Ingest(long source, int day, params string[] jobs) =>
-        _postings.IngestAsync(source, [.. jobs.Select(j => new IncomingPosting(Key(j), j, "T", "https://example.com/" + j, null, null))], false, _t0.AddDays(day), cancellationToken: Ct);
+    private async Task<IngestCounts> Ingest(long source, int day, params string[] jobs) =>
+        (await _postings.IngestAsync(source, [.. jobs.Select(j => new IncomingPosting(Key(j), j, "T", "https://example.com/" + j, null, null))], false, _t0.AddDays(day), cancellationToken: Ct)).Counts;
 
     private Task<int> Run(long source, int days, bool complete) =>
         _database.Writer.WriteAsync(c => Db.Execute(c, $"""

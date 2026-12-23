@@ -91,7 +91,7 @@ public sealed class PostingStoreTests : IAsyncDisposable
         var source = await Source("a");
         await Ingest(source, false, 0, Posting("1"));
 
-        var counts = await _store.IngestAsync(source, [Posting("1")], false, _t0.AddHours(3), cancellationToken: Ct);
+        var counts = (await _store.IngestAsync(source, [Posting("1")], false, _t0.AddHours(3), cancellationToken: Ct)).Counts;
 
         Assert.Equal(new IngestCounts(0, 0, 1, 0, 0), counts);
         Assert.Equal(_t0, Assert.Single(_store.ListBySource(source)).LastSeenAt);
@@ -198,8 +198,8 @@ public sealed class PostingStoreTests : IAsyncDisposable
 
     private Task<long> Source(string board) => _sources.AddSourceAsync("example-ats", board, null, Ct);
 
-    private Task<IngestCounts> Ingest(long source, bool complete, int day, params IncomingPosting[] postings) =>
-        _store.IngestAsync(source, postings, complete, _t0.AddDays(day), cancellationToken: Ct);
+    private async Task<IngestCounts> Ingest(long source, bool complete, int day, params IncomingPosting[] postings) =>
+        (await _store.IngestAsync(source, postings, complete, _t0.AddDays(day), cancellationToken: Ct)).Counts;
 
     private DateTimeOffset? ClosedAt(long source, string job) => _store.ListBySource(source).Single(p => p.SourceJobId == job).ClosedAt;
 

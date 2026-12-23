@@ -20,7 +20,18 @@
                Text="{Binding Status}"
                AutomationProperties.Name="Status"
                AutomationProperties.LiveSetting="Polite" />
-    <TabControl x:Name="Tabs" AutomationProperties.Name="Pages">
+    <Border x:Name="CuratedBanner" DockPanel.Dock="Top" Margin="0,0,0,8" Padding="12,6" CornerRadius="4" IsVisible="{Binding HasNewCurated}"
+            Background="{DynamicResource SystemFillColorAttentionBackgroundBrush}"
+            BorderBrush="{DynamicResource SystemFillColorAttentionBrush}" BorderThickness="1">
+      <StackPanel Orientation="Horizontal" Spacing="12">
+        <TextBlock x:Name="CuratedBannerText" Text="{Binding NewCuratedText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+        <Button x:Name="ShowCuratedButton" Content="Show" Command="{Binding ShowNewCuratedCommand}"
+                AutomationProperties.Name="Show new Curated postings" AutomationProperties.HelpText="Opens the Curated list" />
+        <Button x:Name="DismissCuratedButton" Content="Dismiss" Command="{Binding DismissNewCuratedCommand}"
+                AutomationProperties.Name="Dismiss this message" AutomationProperties.HelpText="Hides the message; the postings stay" />
+      </StackPanel>
+    </Border>
+    <TabControl x:Name="Tabs" SelectedIndex="{Binding SelectedTab, Mode=TwoWay}" AutomationProperties.Name="Pages">
       <TabItem x:Name="PostingsTab" Header="Postings">
         <DockPanel>
         <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">

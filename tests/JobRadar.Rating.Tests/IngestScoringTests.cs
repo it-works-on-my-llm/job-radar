@@ -93,6 +93,30 @@ public sealed class IngestScoringTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task OnlyNewAndRepostedCuratedPostingsThatAreNotDismissedAreNamed()
+    {
+        // Only "engineer" counts, worth 100 × 1/(1 + 1) = 50, so age changes nothing.
+        const string TitleOnly = """
+            { "schemaVersion": 1, "name": "Test", "threshold": 50, "concepts": [{ "id": "eng", "terms": ["engineer"] }], "knockouts": [],
+              "factors": [{ "type": "textConcepts", "id": "skills", "maxPoints": 100, "concepts": ["eng"], "fieldWeights": { "title": 1 },
+                            "value": { "fn": "saturation", "k": 1 }, "missing": { "policy": "neutral" } }] }
+            """;
+        await _scores.AddActiveRuleSetVersionAsync("Test", TitleOnly, _t0, Ct);
+        var source = await Source();
+
+        var first = await Run(source, 0, "Backend Engineer", "Data Analyst", "Site Engineer");
+        var rows = _postings.ListBySource(source.Id);
+        Assert.Equal([rows[0].Id, rows[2].Id], first);
+
+        // Listed again: a changed title is rescored, and the second is Curated now, but neither is new.
+        Assert.Empty(await Run(source, 1, "Platform Engineer", "Data Engineer", "Site Engineer"));
+
+        // Gone for longer than the grace period, so all three are reposts; the dismissed one stays out.
+        await _postings.SetDismissedAsync(rows[2].SeenKey, true, Ct);
+        Assert.Equal([rows[0].Id, rows[1].Id], await Run(source, 70, "Platform Engineer", "Data Engineer", "Site Engineer"));
+    }
+
+    [Fact]
     public void APostingThatFailsIsLeftOutAndReportedWithoutItsText()
     {
         var reports = new List<string>();
@@ -124,7 +148,7 @@ public sealed class IngestScoringTests : IAsyncDisposable
     private async Task<SourceRow> Source() =>
         _sources.GetSource(await _sources.AddSourceAsync("lever", "acme", "Acme Inc", Ct)) ?? throw new InvalidOperationException("The source wasn't added.");
 
-    private Task Run(SourceRow source, int day, params string[] titles)
+    private Task<IReadOnlyList<long>> Run(SourceRow source, int day, params string[] titles)
     {
         _clock.Now = _t0.AddDays(day);
         var run = new ListRun(

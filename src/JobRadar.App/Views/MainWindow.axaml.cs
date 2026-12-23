@@ -8,7 +8,8 @@ namespace JobRadar.App.Views;
 
 /// <summary>
 /// Keys are command bindings in the XAML, except what moves focus, which is the view's job: Ctrl+F, Escape, Ctrl+Tab and
-/// Ctrl+Shift+Tab between the tabs, and keeping focus in the list when a reload replaces its rows.
+/// Ctrl+Shift+Tab between the tabs, keeping focus in the list when a reload replaces its rows, and moving it on from the
+/// banner once a press there hides it.
 /// </summary>
 public sealed partial class MainWindow : Window
 {
@@ -27,6 +28,12 @@ public sealed partial class MainWindow : Window
                 FocusList();
             }
         });
+
+        // The banner hides with the button that was pressed: Show goes on to the Curated switch above
+        // the list, as focusing a row would select it and mark it seen; Dismiss to the tab on show. Background runs after
+        // layout, which a tab just opened needs before anything on it can take focus.
+        ShowCuratedButton.Click += (_, _) => Dispatcher.UIThread.Post(() => CuratedButton.Focus(NavigationMethod.Tab), DispatcherPriority.Background);
+        DismissCuratedButton.Click += (_, _) => Dispatcher.UIThread.Post(() => (Tabs.SelectedItem as TabItem)?.Focus(NavigationMethod.Tab), DispatcherPriority.Background);
     }
 
     protected override void OnKeyDown(KeyEventArgs e)

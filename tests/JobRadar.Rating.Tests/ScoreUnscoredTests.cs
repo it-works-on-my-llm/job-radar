@@ -166,12 +166,12 @@ public sealed class ScoreUnscoredTests : IAsyncDisposable
     private Task<long> Source() => _sources.AddSourceAsync("example-ats", "a", null, Ct);
 
     // Lists the titles as postings (job id = title) at _t0, scoring them at ingest when asked.
-    private Task<IngestCounts> Ingest(long source, bool complete, bool scored, params string[] titles) =>
-        _postings.IngestAsync(
+    private async Task<IngestCounts> Ingest(long source, bool complete, bool scored, params string[] titles) =>
+        (await _postings.IngestAsync(
             source,
             [.. titles.Select(t => new IncomingPosting(SeenKey.Compute("example-ats", "a", t), t, t, "https://jobs.example.com/" + t, null, null))],
             complete,
             _t0,
             score: scored ? _scorer.Score : null,
-            cancellationToken: Ct);
+            cancellationToken: Ct)).Counts;
 }
