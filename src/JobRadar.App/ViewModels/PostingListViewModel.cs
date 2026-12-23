@@ -7,23 +7,33 @@ using JobRadar.Rating;
 
 namespace JobRadar.App.ViewModels;
 
-/// <summary>A view's postings and the active rule set's Curated threshold, as one read.</summary>
-public sealed record PostingPage(IReadOnlyList<PostingListItem> Items, double Threshold);
+/// <summary>
+/// A view's postings, the active rule set's Curated threshold, and whether an empty page is only empty because the
+/// dismissed postings were left out.
+/// </summary>
+public sealed record PostingPage(IReadOnlyList<PostingListItem> Items, double Threshold, bool OnlyDismissed = false);
 
 /// <summary>A posting's details, null when it's no longer stored, and the active rule set's Curated threshold.</summary>
 public sealed record DetailPage(PostingDetail? Detail, double Threshold);
 
 /// <summary>
 /// What the lists and the detail pane read and write. <see cref="Read"/> and <see cref="ReadDetail"/> touch the
-/// database, so callers run them off the UI thread.
+/// database, so callers run them off the UI thread. Read's second argument is whether All includes dismissed postings.
 /// </summary>
-public sealed record PostingData(Func<PostingView, PostingPage> Read, PostingStore Postings, PostingViewStore Views, Func<long, DetailPage> ReadDetail)
+public sealed record PostingData(Func<PostingView, bool, PostingPage> Read, PostingStore Postings, PostingViewStore Views, Func<long, DetailPage> ReadDetail)
 {
     public static PostingData From(PostingViewStore views, PostingStore postings, ScoreStore scores)
     {
         ArgumentNullException.ThrowIfNull(views);
         ArgumentNullException.ThrowIfNull(scores);
-        return new(view => new(views.ListPostings(view), Threshold(scores)), postings, views, id => new(views.GetPostingDetail(id), Threshold(scores)));
+        return new((view, dismissed) => ReadPage(views, scores, view, dismissed), postings, views, id => new(views.GetPostingDetail(id), Threshold(scores)));
+    }
+
+    private static PostingPage ReadPage(PostingViewStore views, ScoreStore scores, PostingView view, bool includeDismissed)
+    {
+        var items = views.ListPostings(view, includeDismissed);
+        var onlyDismissed = items.Count == 0 && view == PostingView.All && !includeDismissed && views.ListPostings(view, includeDismissed: true).Count > 0;
+        return new(items, Threshold(scores), onlyDismissed);
     }
 
     // The active rule set's threshold; it's required, so a loaded rule set always has one.
@@ -39,6 +49,8 @@ public sealed record PostingData(Func<PostingView, PostingPage> Read, PostingSto
 /// </summary>
 public sealed partial class PostingListViewModel(PostingView view, PostingData data, TimeProvider time) : ObservableObject
 {
+    public const string OnlyDismissedText = "No postings to show. Turn on Show dismissed to see the ones you dismissed.";
+
     private List<PostingRowViewModel> _loaded = [];
     private Task _loading = Task.CompletedTask;
     private bool _again;
@@ -50,7 +62,7 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
     /// <summary>Raised on the UI thread when a change couldn't be saved; the rows stay as they were.</summary>
     public event EventHandler? WriteFailed;
 
-    /// <summary>Raised on the UI thread after a posting was saved, unsaved or dismissed; marking one seen isn't a change the user made.</summary>
+    /// <summary>Raised on the UI thread after a posting was saved, unsaved, dismissed or brought back; marking one seen isn't a change the user made.</summary>
     public event EventHandler? WriteSucceeded;
 
     /// <summary>
@@ -65,7 +77,12 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
     public partial IReadOnlyList<PostingRowViewModel> Rows { get; private set; } = [];
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ToggleSaveCommand))]
     public partial PostingRowViewModel? Selected { get; set; }
+
+    /// <summary>Whether the All view includes dismissed postings. Off at every start; the Curated view never lists them.</summary>
+    [ObservableProperty]
+    public partial bool ShowDismissed { get; set; }
 
     [ObservableProperty]
     public partial string Header { get; private set; } = "";
@@ -104,13 +121,16 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
             var keep = Selected?.Id;
             try
             {
-                var page = await Task.Run(() => data.Read(view));
+                var includeDismissed = ShowDismissed;
+                var page = await Task.Run(() => data.Read(view, includeDismissed));
                 var now = time.GetUtcNow();
                 _loaded = [.. page.Items.Select(item => new PostingRowViewModel(item, now))];
                 var threshold = page.Threshold.ToString("0.##", CultureInfo.CurrentCulture);
                 var count = _loaded.Count == 1 ? "1 posting" : string.Create(CultureInfo.CurrentCulture, $"{_loaded.Count:N0} postings");
                 Header = view == PostingView.Curated ? $"{count} scoring {threshold} or more" : count;
-                _emptyMessage = _loaded.Count > 0 ? "" : view == PostingView.Curated ? $"Nothing scores {threshold} or more right now." : "No postings yet.";
+                _emptyMessage = _loaded.Count > 0 ? ""
+                    : view == PostingView.Curated ? $"Nothing scores {threshold} or more right now."
+                    : page.OnlyDismissed ? OnlyDismissedText : "No postings yet.";
             }
 #pragma warning disable CA1031 // A failed read keeps the rows already shown; the header says so.
             catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -136,8 +156,13 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    partial void OnShowDismissedChanged(bool value) => _ = ReloadAsync();
+
+    // A dismissed posting would stay shown as Dismissed whether it's saved or not, so it's brought back first.
+    private bool CanToggleSave() => Selected?.State != PostingState.Dismissed;
+
     /// <summary>Saves the selected posting, or unsaves it if it's saved.</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(CanToggleSave))]
     private async Task ToggleSaveAsync()
     {
         if (Selected is { } row && await WriteAsync(() => data.Postings.SetPinnedAsync(row.Id, row.State != PostingState.Saved)))
@@ -147,7 +172,10 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
         }
     }
 
-    /// <summary>Dismisses the selected posting, which leaves the list; the selection moves to the next row, or the previous at the end.</summary>
+    /// <summary>
+    /// Dismisses the selected posting, or brings it back if it's dismissed. While dismissed postings are hidden the row
+    /// leaves the list, and the selection moves to the next row, or the previous at the end; otherwise it stays selected.
+    /// </summary>
     [RelayCommand]
     private async Task DismissAsync()
     {
@@ -158,7 +186,7 @@ public sealed partial class PostingListViewModel(PostingView view, PostingData d
 
         WriteSucceeded?.Invoke(this, EventArgs.Empty);
         var at = Rows.Select(r => r.Id).ToList().IndexOf(row.Id);
-        if (Selected?.Id == row.Id && at >= 0)
+        if (!ShowDismissed && Selected?.Id == row.Id && at >= 0)
         {
             Selected = at + 1 < Rows.Count ? Rows[at + 1] : at > 0 ? Rows[at - 1] : null;
         }

@@ -92,7 +92,7 @@ public sealed class PostingListViewModelTests : IAsyncLifetime
         var kept = await Seed.Add("Gadget Engineer", Seed.Now.AddHours(-2));
         List<bool> onUiThread = [];
         var real = Seed.Data;
-        var list = await Loaded(PostingView.All, real with { Read = view => { lock (onUiThread) { onUiThread.Add(Dispatcher.UIThread.CheckAccess()); } return real.Read(view); } });
+        var list = await Loaded(PostingView.All, real with { Read = (view, dismissed) => { lock (onUiThread) { onUiThread.Add(Dispatcher.UIThread.CheckAccess()); } return real.Read(view, dismissed); } });
         list.Selected = list.Rows.Single(r => r.Id == kept);
 
         var added = await Seed.Add("Gizmo Engineer", Seed.Now.AddHours(-1));
@@ -118,10 +118,10 @@ public sealed class PostingListViewModelTests : IAsyncLifetime
         // The read waits for the gate, but never forever: a read that blocks the caller times out and fails the load.
         var list = new PostingListViewModel(PostingView.All, real with
         {
-            Read = view =>
+            Read = (view, dismissed) =>
             {
                 Interlocked.Increment(ref reads);
-                return gate.Wait(TimeSpan.FromSeconds(5)) ? real.Read(view) : throw new TimeoutException("The gate never opened.");
+                return gate.Wait(TimeSpan.FromSeconds(5)) ? real.Read(view, dismissed) : throw new TimeoutException("The gate never opened.");
             },
         }, Seed.Time);
 
