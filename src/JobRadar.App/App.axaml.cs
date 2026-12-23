@@ -41,7 +41,7 @@ public sealed class App : Application
                 {
                     var folder = DataDirectory;
                     window.Opened += (_, _) => _ = StartAndShowAsync(model, host, folder);
-                    host.PostingsChanged += (_, _) => model.OnPostingsChanged();
+                    host.PostingsChanged += (_, e) => model.OnPostingsChanged(e.NewCurated);
                 }
 
                 if (Host is { } smokeHost && desktop.Args is { } args && args.Contains(SmokeRun.Argument, StringComparer.Ordinal))

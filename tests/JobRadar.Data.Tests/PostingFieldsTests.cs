@@ -180,8 +180,8 @@ public sealed class PostingFieldsTests : IAsyncDisposable
 
     private Task<long> Source() => _sources.AddSourceAsync("example-ats", "a", null, Ct);
 
-    private Task<IngestCounts> Ingest(long source, int day, params IncomingPosting[] postings) =>
-        _store.IngestAsync(source, postings, false, _t0.AddDays(day), cancellationToken: Ct);
+    private async Task<IngestCounts> Ingest(long source, int day, params IncomingPosting[] postings) =>
+        (await _store.IngestAsync(source, postings, false, _t0.AddDays(day), cancellationToken: Ct)).Counts;
 
     private StoredFields Stored(long source) => _store.FieldsOf(Assert.Single(_store.ListBySource(source)).Id)!;
 }

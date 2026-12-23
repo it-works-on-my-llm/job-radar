@@ -7,6 +7,15 @@ using JobRadar.Sources.Http;
 
 namespace JobRadar.App;
 
+/// <summary>What changed. NewCurated has the Curated postings a fetch brought in, new or reposted; it's empty for anything else.</summary>
+public sealed class PostingsChangedEventArgs(IReadOnlyList<long> newCurated) : EventArgs
+{
+    /// <summary>A change that brought in no new Curated posting, such as a rescore.</summary>
+    public static readonly PostingsChangedEventArgs NothingNew = new([]);
+
+    public IReadOnlyList<long> NewCurated => newCurated;
+}
+
 /// <summary>
 /// The app's data, scoring and fetching services, started off the UI thread and shut down in order. It holds no UI
 /// types: <see cref="PostingsChanged"/> is raised on the thread pool, and the UI marshals it.
@@ -45,8 +54,8 @@ public sealed class AppHost : IAsyncDisposable
         _scorer = new IngestScorer(_ => Interlocked.Increment(ref _skippedPostings));
     }
 
-    /// <summary>Raised on the thread pool after each board's run has been ingested and after each hourly run.</summary>
-    public event EventHandler? PostingsChanged;
+    /// <summary>Raised on the thread pool after each board's run has been ingested, after rules were saved and after each hourly run.</summary>
+    public event EventHandler<PostingsChangedEventArgs>? PostingsChanged;
 
     /// <summary>The open database, once <see cref="StartAsync"/> has opened it.</summary>
     public Database? Database { get; private set; }
@@ -117,8 +126,8 @@ public sealed class AppHost : IAsyncDisposable
             var ingest = new PostingIngest(postings, time, PostingExtractor.Extract, _scorer.Score);
             var runner = new SourceRunner(sources, fetcher, _definitions, async (source, run, token) =>
             {
-                await ingest.OnRunAsync(source, run, token).ConfigureAwait(false);
-                PostingsChanged?.Invoke(this, EventArgs.Empty);
+                var newCurated = await ingest.OnRunAsync(source, run, token).ConfigureAwait(false);
+                PostingsChanged?.Invoke(this, newCurated.Count > 0 ? new(newCurated) : PostingsChangedEventArgs.NothingNew);
             }, time);
             var scheduler = _scheduler = new FetchScheduler(sources, runner.RunAsync, time);
             scheduler.Start();
@@ -296,7 +305,7 @@ public sealed class AppHost : IAsyncDisposable
                 await RescoreAsync(time, stopping).ConfigureAwait(false);
                 if (!stopping.IsCancellationRequested)
                 {
-                    PostingsChanged?.Invoke(this, EventArgs.Empty);
+                    PostingsChanged?.Invoke(this, PostingsChangedEventArgs.NothingNew);
                 }
 
                 return new SaveRulesResult(SaveRulesOutcome.Saved, []);
@@ -352,7 +361,7 @@ public sealed class AppHost : IAsyncDisposable
         }
 
         await RescoreAsync(time, CancellationToken.None).ConfigureAwait(false);
-        PostingsChanged?.Invoke(this, EventArgs.Empty);
+        PostingsChanged?.Invoke(this, PostingsChangedEventArgs.NothingNew);
         lock (_lock)
         {
             _hourlyTimer?.Change(HourlyInterval, Timeout.InfiniteTimeSpan);

@@ -1,3 +1,6 @@
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.Threading;
@@ -46,7 +49,7 @@ internal sealed class HostedWindow : IAsyncDisposable
 
         var (host, model) = (hosted.Host, hosted.Model);
         await host.StartAsync(hosted._folder, hosted.Time);
-        host.PostingsChanged += (_, _) => model.OnPostingsChanged();
+        host.PostingsChanged += (_, e) => model.OnPostingsChanged(e.NewCurated);
         hosted.Window.Show();
         var data = host is { Views: { } views, Postings: { } postings, Scores: { } scores } ? PostingData.From(views, postings, scores) : throw new InvalidOperationException("Not started.");
         var (boards, stored) = (SourcesData.From(host), SettingsData.From(host));
@@ -67,6 +70,21 @@ internal sealed class HostedWindow : IAsyncDisposable
         await sources.SetStatusAsync(board, SourceStatus.Disabled);
         await postings.IngestAsync(board, [.. jobs.Select(job => Posting(job, now))], false, now);
     };
+
+    /// <summary>Answers the board's fetches with whatever <paramref name="jobs"/> returns at the time: job ids and their locations.</summary>
+    public void Lists(Func<IEnumerable<(int Id, string Location)>> jobs) =>
+        Stub.On($"https://boards-api.greenhouse.io/v1/boards/{Board}/jobs?content=true", _ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                new JsonObject
+                {
+                    ["jobs"] = new JsonArray([.. jobs().Select(job => new JsonObject
+                    {
+                        ["id"] = job.Id, ["title"] = "Widget Engineer", ["absolute_url"] = $"https://jobs.example.com/{job.Id}",
+                        ["location"] = new JsonObject { ["name"] = job.Location }, ["company_name"] = "Example Co", ["first_published"] = Time.GetUtcNow().ToString("O"),
+                    })]),
+                }.ToJsonString(), Encoding.UTF8, "application/json"),
+        });
 
     public void Execute(string sql)
     {

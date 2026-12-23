@@ -15,6 +15,12 @@ public sealed record IncomingPosting(
 /// <summary>What one ingest did: new and reposted postings, ones seen again, and ones closed or reopened.</summary>
 public sealed record IngestCounts(int New, int Reposted, int Seen, int Closed, int Reopened);
 
+/// <summary>
+/// An ingest's counts, and the ids of the postings it brought in, new or reposted, that are Curated under the active rule
+/// set and not dismissed.
+/// </summary>
+public sealed record IngestResult(IngestCounts Counts, IReadOnlyList<long> NewCurated);
+
 /// <summary>A stored posting with its seen row's dismissed flag.</summary>
 public sealed record PostingRow(
     long Id, long SourceId, long SeenKey, string SourceJobId, string Title, string ListingUrl, byte[]? DescriptionHash,
@@ -47,8 +53,9 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
     /// again rewrites them only when their hash differs. A new key records its exact first-seen time. With
     /// <paramref name="score"/> and an active rule set, new, reposted and changed postings are then scored as of
     /// <paramref name="now"/> and their scores saved, in the same transaction.
+    /// The result names the new and reposted ones that came out Curated and aren't dismissed.
     /// </summary>
-    public Task<IngestCounts> IngestAsync(
+    public Task<IngestResult> IngestAsync(
         long sourceId, IReadOnlyList<IncomingPosting> postings, bool complete, DateTimeOffset now, int graceDays = DefaultGraceDays,
         ScorePostings? score = null, CancellationToken cancellationToken = default)
     {
@@ -58,7 +65,7 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
         return writer.WriteAsync(c =>
         {
             int created = 0, reposted = 0, seen = 0, reopened = 0;
-            var rescore = new List<string>();
+            var (rescore, arrived) = (new List<string>(), new List<string>());
             foreach (var p in postings)
             {
                 if (p.DescriptionHash is { } hash)
@@ -74,6 +81,7 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                     Upsert(c, sourceId, p, at, reposted: false);
                     WriteFields(c, sourceId, p, always: true);
                     rescore.Add(p.SourceJobId);
+                    arrived.Add(p.SourceJobId);
                     created++;
                 }
                 else if (today - lastSeenDay <= graceDays)
@@ -94,6 +102,7 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                     Upsert(c, sourceId, p, at, reposted: true);
                     WriteFields(c, sourceId, p, always: true);
                     rescore.Add(p.SourceJobId);
+                    arrived.Add(p.SourceJobId);
                     reposted++;
                 }
             }
@@ -104,6 +113,7 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                     WHERE source_id = {sourceId} AND closed_at IS NULL AND source_job_id NOT IN (SELECT value FROM json_each({JsonArray(postings)}));
                     """)
                 : 0;
+            List<long> newCurated = [];
             if (score is not null && rescore.Count > 0 && ScoreStore.ActiveRuleSet(c) is { } rules)
             {
                 var ids = JsonArray(rescore, (json, id) => json.WriteStringValue(id));
@@ -111,9 +121,10 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
                     SELECT id FROM posting WHERE source_id = {sourceId} AND source_job_id IN (SELECT value FROM json_each({ids})) ORDER BY id;
                     """, r => r.GetInt64(0));
                 ScoreStore.SaveScores(c, rules.Version, score(rules, Candidates(c, postingIds), now));
+                newCurated = NewCurated(c, sourceId, arrived, rules.Version);
             }
 
-            return new IngestCounts(created, reposted, seen, closed, reopened);
+            return new IngestResult(new(created, reposted, seen, closed, reopened), newCurated);
         }, cancellationToken);
     }
 
@@ -257,6 +268,19 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
               AND (title IS NOT {p.Title} OR listing_url IS NOT {p.ListingUrl} OR description_hash IS NOT {p.DescriptionHash});
             """);
         return (Db.Execute(c, $"UPDATE posting SET closed_at = NULL WHERE source_id = {sourceId} AND source_job_id = {p.SourceJobId} AND closed_at IS NOT NULL;"), changed);
+    }
+
+    /// <summary>Which of the postings that just arrived the Curated view shows: Curated under these rules and not dismissed.</summary>
+    private static List<long> NewCurated(SqliteConnection c, long sourceId, List<string> arrived, long version)
+    {
+        var ids = JsonArray(arrived, (json, id) => json.WriteStringValue(id));
+        return Db.Query(c, $"""
+            SELECT p.id FROM posting p
+            JOIN posting_score ps ON ps.posting_id = p.id AND ps.rule_set_version = {version}
+            LEFT JOIN seen s ON s.key = p.seen_key
+            WHERE p.source_id = {sourceId} AND p.source_job_id IN (SELECT value FROM json_each({ids})) AND ps.curated = 1 AND coalesce(s.dismissed, 0) = 0
+            ORDER BY p.id;
+            """, r => r.GetInt64(0));
     }
 
     /// <summary>Inserts the posting, or resets an existing row to look first seen now. Pinned is kept.</summary>

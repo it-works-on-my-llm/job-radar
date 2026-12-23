@@ -24,8 +24,9 @@ public sealed class PostingIngest(
     /// as seen today. Any other run is ingested; only a complete one closes postings it no longer lists.
     /// The grace period is <see cref="PostingStore.DefaultGraceDays"/> until settings exist. With an extractor, the
     /// run's first sightings are read once; a key not seen before is first seen now.
+    /// Returns the ids of the new and reposted postings that are Curated and not dismissed.
     /// </summary>
-    public async Task OnRunAsync(SourceRow source, ListRun run, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<long>> OnRunAsync(SourceRow source, ListRun run, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(run);
@@ -33,7 +34,7 @@ public sealed class PostingIngest(
         if (run.NotModified)
         {
             await store.TouchOpenAsync(source.Id, now, cancellationToken).ConfigureAwait(false);
-            return;
+            return [];
         }
 
         var keys = run.Postings.Select(posting => SeenKey.Compute(source.DefinitionId, source.BoardKey, posting.SourceJobId)).ToList();
@@ -43,7 +44,8 @@ public sealed class PostingIngest(
             // firstSightings is set whenever extract is, and Invoke runs only when extract is set.
             Fields = extract?.Invoke(source, posting, firstSightings!.GetValueOrDefault(keys[i], now), now),
         }).ToList();
-        await store.IngestAsync(source.Id, incoming, run.Complete, now, PostingStore.DefaultGraceDays, score, cancellationToken).ConfigureAwait(false);
+        var result = await store.IngestAsync(source.Id, incoming, run.Complete, now, PostingStore.DefaultGraceDays, score, cancellationToken).ConfigureAwait(false);
+        return result.NewCurated;
     }
 
     private static IncomingPosting Incoming(long key, MappedPosting posting)

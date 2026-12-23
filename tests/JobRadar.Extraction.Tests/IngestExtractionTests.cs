@@ -88,7 +88,7 @@ public sealed class IngestExtractionTests : IAsyncDisposable
 
     private async Task<SourceRow> Lever() => _sources.GetSource(await _sources.AddSourceAsync("lever", "acme", "Acme Inc", TestContext.Current.CancellationToken))!;
 
-    private Task Run(SourceRow source, int day, decimal max)
+    private Task<IReadOnlyList<long>> Run(SourceRow source, int day, decimal max)
     {
         _clock.Now = _t0.AddDays(day);
         return new PostingIngest(_postings, _clock, PostingExtractor.Extract).OnRunAsync(source, Listed(max), TestContext.Current.CancellationToken);
