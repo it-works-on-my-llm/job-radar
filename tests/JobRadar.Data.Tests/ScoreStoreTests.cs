@@ -98,6 +98,41 @@ public sealed class ScoreStoreTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task AddingAnActiveVersionReplacesTheActiveOneOrChangesNothing()
+    {
+        var first = await _scores.AddActiveRuleSetVersionAsync("A", Document, _t0, Ct);
+        var second = await _scores.AddActiveRuleSetVersionAsync("B", Document, _t0, Ct);
+        Assert.Equal((new RuleSetVersion(second, "B", Document), 1L), (_scores.GetActiveRuleSet(), _reader.Read(c => Db.ScalarInt64(c, $"SELECT count(*) FROM rule_set_version WHERE active = 1;"))));
+
+        // Not JSON, so the insert fails after the old flag was cleared in the same transaction.
+        await Assert.ThrowsAsync<SqliteException>(() => _scores.AddActiveRuleSetVersionAsync("C", "nope", _t0, Ct));
+        Assert.Equal((1L, 2L, second), (first, second, _scores.GetActiveRuleSet()?.Version));
+    }
+
+    [Fact]
+    public async Task OldScoresAreDeletedInBatchesAndTheActiveVersionsAreKept()
+    {
+        var (version, posting) = await VersionAndPosting();
+        var versions = new List<long> { version };
+        for (var i = 0; i < 4; i++)
+        {
+            versions.Add(await _scores.AddRuleSetVersionAsync("More", Document, _t0, Ct));
+        }
+
+        foreach (var v in versions)
+        {
+            await _scores.SaveScoresAsync(v, [new PostingScore(posting, 50, true, false, 50, _t0, [0x7B, 0x7D])], Ct);
+        }
+
+        Assert.Equal(0, await _scores.DeleteOldScoresAsync(cancellationToken: Ct));
+
+        // The active version is in the middle: older and newer ones both go, two rows at a time.
+        await _scores.ActivateRuleSetVersionAsync(versions[2], Ct);
+        Assert.Equal(4, await _scores.DeleteOldScoresAsync(batchSize: 2, Ct));
+        Assert.Equal([versions[2]], _reader.Read(c => Db.Query(c, $"SELECT rule_set_version FROM posting_score;", r => r.GetInt64(0))));
+    }
+
+    [Fact]
     public async Task ScoresRoundTripAndUpsert()
     {
         var (version, posting) = await VersionAndPosting();
