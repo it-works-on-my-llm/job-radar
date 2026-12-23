@@ -97,6 +97,13 @@ public sealed class FetchScheduler : IAsyncDisposable
                 return false;
             }
 
+            if (_runningIds.Contains(sourceId))
+            {
+                // Not queued: the run could end, and reschedule the board over the entry, before the loop saw it.
+                board.RunAgain = true;
+                return true;
+            }
+
             Schedule(board, DateTimeOffset.MinValue);
             _wake.TrySetResult();
             return true;
