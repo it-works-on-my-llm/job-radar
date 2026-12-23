@@ -65,7 +65,7 @@ public sealed class KeyboardTriageTests : IAsyncLifetime
         var a = await Seed.Add("Gizmo Engineer", Seed.Now.AddHours(-1));
         var reads = 0;
         var real = Seed.Data;
-        var (model, window) = await Show(real with { Read = view => { Interlocked.Increment(ref reads); return real.Read(view); } });
+        var (model, window) = await Show(real with { Read = (view, dismissed) => { Interlocked.Increment(ref reads); return real.Read(view, dismissed); } });
 
         window.PostingList.SelectedItem = Row(model, a);
         await Until(() => Row(model, a)?.State == PostingState.Seen);
@@ -89,7 +89,7 @@ public sealed class KeyboardTriageTests : IAsyncLifetime
 
         var reads = 0;
         var real = Seed.Data;
-        var (model, window) = await Show(real with { Read = view => { Interlocked.Increment(ref reads); return real.Read(view); } });
+        var (model, window) = await Show(real with { Read = (view, dismissed) => { Interlocked.Increment(ref reads); return real.Read(view, dismissed); } });
         var ids = model.Current?.Rows.Select(r => r.Id).ToList() ?? [];
         var loaded = Volatile.Read(ref reads);
         Focus(window, ids[0]);

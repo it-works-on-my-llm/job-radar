@@ -37,8 +37,22 @@ public sealed partial class PostingRowViewModel : ObservableObject
     public bool Excluded => Item.Excluded == true;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(AccessibleName))]
+    [NotifyPropertyChangedFor(nameof(AccessibleName), nameof(SaveText), nameof(SaveTip), nameof(SaveName), nameof(DismissText), nameof(DismissTip), nameof(DismissName))]
     public partial PostingState State { get; set; }
+
+    /// <summary>What the detail pane's Save button does to this posting now; the tooltip adds the key, the name the title.</summary>
+    public string SaveText => State == PostingState.Saved ? "Unsave" : "Save";
+
+    public string SaveTip => $"{SaveText} (S)";
+
+    public string SaveName => $"{SaveText} {Title}";
+
+    /// <summary>As <see cref="SaveText"/>, for the Dismiss button.</summary>
+    public string DismissText => State == PostingState.Dismissed ? "Bring back" : "Dismiss";
+
+    public string DismissTip => $"{DismissText} (D)";
+
+    public string DismissName => $"{DismissText} {Title}";
 
     /// <summary>What a screen reader says for the row: title, company, score and state.</summary>
     public string AccessibleName =>

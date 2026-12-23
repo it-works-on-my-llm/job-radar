@@ -38,6 +38,7 @@
           <StackPanel x:Name="ViewSwitch" Orientation="Horizontal" Spacing="12" AutomationProperties.Name="View">
             <RadioButton x:Name="AllButton" GroupName="View" Content="All" IsChecked="{Binding IsAllView}" />
             <RadioButton x:Name="CuratedButton" GroupName="View" Content="Curated" IsChecked="{Binding IsCuratedView}" />
+            <CheckBox x:Name="ShowDismissedBox" Content="Show dismissed" IsVisible="{Binding IsAllView}" IsChecked="{Binding Current.ShowDismissed, FallbackValue=False}" />
           </StackPanel>
           <TextBox x:Name="SearchBox" PlaceholderText="Search title, company or location" Text="{Binding Search}"
                    AutomationProperties.Name="Search postings" />
@@ -131,8 +132,16 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <ItemsControl x:Name="KnockoutList" ItemsSource="{Binding Content.Knockouts, FallbackValue={x:Null}}" />
-                <Button x:Name="OpenOriginalButton" Content="Open original" Command="{Binding OpenOriginalCommand}"
-                        IsVisible="{Binding Content.Original, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                  <Button x:Name="OpenOriginalButton" Content="Open original" Command="{Binding OpenOriginalCommand}"
+                          IsVisible="{Binding Content.Original, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+                  <Button x:Name="SaveButton" Content="{Binding Row.SaveText, FallbackValue='Save'}" ToolTip.Tip="{Binding Row.SaveTip, FallbackValue={x:Null}}"
+                          Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Current.ToggleSaveCommand, FallbackValue={x:Null}}"
+                          AutomationProperties.Name="{Binding Row.SaveName, FallbackValue='Save'}" />
+                  <Button x:Name="DismissButton" Content="{Binding Row.DismissText, FallbackValue='Dismiss'}" ToolTip.Tip="{Binding Row.DismissTip, FallbackValue={x:Null}}"
+                          Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).Current.DismissCommand, FallbackValue={x:Null}}"
+                          AutomationProperties.Name="{Binding Row.DismissName, FallbackValue='Dismiss'}" />
+                </WrapPanel>
                 <StackPanel x:Name="OpenConfirm" Spacing="6" IsVisible="{Binding PendingOpen, Converter={x:Static ObjectConverters.IsNotNull}}">
                   <TextBlock Text="Open this page in your browser?" FontWeight="SemiBold" />
                   <SelectableTextBlock x:Name="PendingUrlText" Text="{Binding PendingUrl}" TextWrapping="Wrap" AutomationProperties.Name="Address" />
