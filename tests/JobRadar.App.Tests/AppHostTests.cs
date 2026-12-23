@@ -114,6 +114,48 @@ public sealed class AppHostTests : IDisposable
     }
 
     [Fact]
+    public async Task PruningKeepsPostingsForTheStoredDaysAndANewValueWaitsForTheNextHourlyRun()
+    {
+        var board = await Before(async (sources, postings) =>
+        {
+            var id = await sources.AddSourceAsync("greenhouse", "example-co", null, Ct);
+            await postings.IngestAsync(id, [new(1, "1", "Widget Engineer", "https://jobs.example.com/1", null, null)], false, _time.GetUtcNow().AddDays(-10), cancellationToken: Ct);
+            return id;
+        });
+        Execute("INSERT INTO setting VALUES ('posting_window_days', '14', 0);");
+        await using var host = Host();
+        int Stored() => host.Postings?.ListBySource(board).Count ?? -1;
+
+        await host.StartAsync(_folder, _time, null, Ct);
+        Assert.Equal(1, Stored());
+        _time.Advance(AppHost.HourlyInterval);
+        await host.LastHourlyRun;
+        Assert.Equal(1, Stored());
+
+        await (host.Settings?.SetPostingWindowDaysAsync(7, Ct) ?? Task.CompletedTask);
+        Assert.Equal((7, 1), (host.Settings?.PostingWindowDays, Stored()));
+        _time.Advance(AppHost.HourlyInterval);
+        await host.LastHourlyRun;
+        Assert.Equal((0, 0), (host.PruneFailures, Stored()));
+    }
+
+    [Fact]
+    public async Task StartingPrunesPostingsOlderThanTheDefaultWeek()
+    {
+        var board = await Before(async (sources, postings) =>
+        {
+            var id = await sources.AddSourceAsync("greenhouse", "example-co", null, Ct);
+            await postings.IngestAsync(id, [new(1, "1", "Widget Engineer", "https://jobs.example.com/1", null, null)], false, _time.GetUtcNow().AddDays(-10), cancellationToken: Ct);
+            return id;
+        });
+        await using var host = Host();
+
+        await host.StartAsync(_folder, _time, null, Ct);
+
+        Assert.Empty(host.Postings?.ListBySource(board) ?? []);
+    }
+
+    [Fact]
     public async Task AFreshRemotePostingLeavesCuratedOnceTheHourlyRunSeesItsAge()
     {
         var id = await SeedRemotePosting(_time.GetUtcNow());
