@@ -44,11 +44,7 @@
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
               <StackPanel>
                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                <TextBlock TextTrimming="CharacterEllipsis">
-                  <Run Text="{Binding TypeName}" />
-                  <Run Text="&#183;" />
-                  <Run Text="{Binding Key}" />
-                </TextBlock>
+                <TextBlock Text="{Binding Details}" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding LastRun}" TextWrapping="Wrap" />
               </StackPanel>
               <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsEnabled}" OnContent="On" OffContent="Off" VerticalAlignment="Center"

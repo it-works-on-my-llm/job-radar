@@ -167,6 +167,25 @@ public sealed class SourcesPageTests : IAsyncDisposable
         Assert.True(window.SourcesPage.BoardInputBox.IsFocused);
     }
 
+    [AvaloniaFact]
+    public async Task ARowShowsTheKeyOnlyWhenTheNameIsSomethingElse()
+    {
+        var (_, window) = await Show(data => data with
+        {
+            List = () =>
+            [
+                new(1, "acme-co", "greenhouse", "Greenhouse", "acme-co", true, false, null),
+                new(2, "Beta Company", "lever", "Lever", "beta-co", true, false, null),
+            ],
+        });
+        var list = window.SourcesPage.BoardList;
+
+        Assert.Equal(["acme-co", "Greenhouse", "Not fetched yet"], Lines(Row(list, 0)));
+        Assert.Equal(["Beta Company", "Lever \u00b7 beta-co", "Not fetched yet"], Lines(Row(list, 1)));
+
+        static IEnumerable<string?> Lines(Control row) => row.GetVisualDescendants().OfType<StackPanel>().First().Children.OfType<TextBlock>().Select(t => t.Text);
+    }
+
     private static Control Row(ListBox list, int index) => list.ContainerFromIndex(index) ?? throw new InvalidOperationException("No row.");
 
     private static void Press(MainWindow window, PhysicalKey key)
