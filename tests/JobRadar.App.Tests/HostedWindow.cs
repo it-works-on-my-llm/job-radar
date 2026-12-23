@@ -1,0 +1,106 @@
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
+using JobRadar.App.ViewModels;
+using JobRadar.App.Views;
+using JobRadar.Data;
+using JobRadar.Sources.Http;
+using JobRadar.Sources.Tests;
+using Microsoft.Data.Sqlite;
+
+namespace JobRadar.App.Tests;
+
+/// <summary>A started host on a temporary folder with the offline fetcher, and the main window wired to it as the app wires it.</summary>
+internal sealed class HostedWindow : IAsyncDisposable
+{
+    public const string Board = "example-co";
+
+    private readonly string _folder = Directory.CreateTempSubdirectory("jobradar-window-tests-").FullName;
+
+    private HostedWindow()
+    {
+        Host = new AppHost(_ => new HttpFetcher(Stub));
+        Model = new MainWindowViewModel(Time) { Status = MainWindowViewModel.ReadyStatus };
+        Window = new MainWindow { DataContext = Model };
+    }
+
+    public ManualTime Time { get; } = new();
+
+    public StubHandler Stub { get; } = new();
+
+    public AppHost Host { get; }
+
+    public MainWindowViewModel Model { get; }
+
+    public MainWindow Window { get; }
+
+    /// <summary>Seeds the database before the host opens it, then starts the host and shows the window with the data loaded.</summary>
+    public static async Task<HostedWindow> StartAsync(
+        Func<SourceStore, PostingStore, DateTimeOffset, Task>? seed = null, Func<SourcesData, SourcesData>? sources = null, Func<SettingsData, SettingsData>? settings = null)
+    {
+        var hosted = new HostedWindow();
+        await using (var database = Database.Open(hosted._folder))
+        {
+            await (seed?.Invoke(new(database.Writer, database.Reader), new(database.Writer, database.Reader), hosted.Time.GetUtcNow()) ?? Task.CompletedTask);
+        }
+
+        var (host, model) = (hosted.Host, hosted.Model);
+        await host.StartAsync(hosted._folder, hosted.Time);
+        host.PostingsChanged += (_, _) => model.OnPostingsChanged();
+        hosted.Window.Show();
+        var data = host is { Views: { } views, Postings: { } postings, Scores: { } scores } ? PostingData.From(views, postings, scores) : throw new InvalidOperationException("Not started.");
+        var (boards, stored) = (SourcesData.From(host), SettingsData.From(host));
+        await model.ShowAsync(data, sources?.Invoke(boards) ?? boards, settings?.Invoke(stored) ?? stored);
+        Dispatcher.UIThread.RunJobs();
+        return hosted;
+    }
+
+    /// <summary>A posting as a run of the board would bring it in. Remote (1) scores 71 under the starter rules, hybrid (2) 63.5.</summary>
+    public static IncomingPosting Posting(int job, DateTimeOffset at, int workplace = 1) => new(
+        SeenKey.Compute("greenhouse", Board, $"{job}"), $"{job}", "Widget Engineer", $"https://jobs.example.com/{job}", null, null,
+        new PostingFields("Widget Engineer", null, null, null, null, "Example Co", null, null, workplace, null, null, null, null, null, null, at.ToUnixTimeSeconds(), null, null, null));
+
+    /// <summary>Adds the board, turned off so nothing fetches it, with these postings.</summary>
+    public static Func<SourceStore, PostingStore, DateTimeOffset, Task> WithPostings(params int[] jobs) => async (sources, postings, now) =>
+    {
+        var board = await sources.AddSourceAsync("greenhouse", Board, null);
+        await sources.SetStatusAsync(board, SourceStatus.Disabled);
+        await postings.IngestAsync(board, [.. jobs.Select(job => Posting(job, now))], false, now);
+    };
+
+    public void Execute(string sql)
+    {
+        using var connection = new SqliteConnection($"Data Source={Path.Join(_folder, "jobradar.db")};Pooling=False");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
+    public void Press(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None)
+    {
+        Window.KeyPressQwerty(key, modifiers);
+        Window.KeyReleaseQwerty(key, modifiers);
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    public static async Task Until(Func<bool> condition)
+    {
+        for (var i = 0; i < 1000 && !condition(); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        }
+
+        Assert.True(condition(), "Timed out waiting.");
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Window.Close();
+        await Host.DisposeAsync();
+        SqliteConnection.ClearAllPools();
+        Directory.Delete(_folder, recursive: true);
+    }
+}
