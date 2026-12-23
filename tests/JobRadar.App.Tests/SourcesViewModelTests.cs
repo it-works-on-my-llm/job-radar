@@ -145,8 +145,13 @@ public sealed class SourcesViewModelTests : IAsyncDisposable
         });
         await Add(sources, "acme-co", "greenhouse");
 
-        Assert.Single(sources.Rows).IsEnabled = false;
-        await Until(() => sources.Rows is [{ IsEnabled: false, FetchNowCommand: var fetch }] && !fetch.CanExecute(null));
+        await Until(() => sources.Rows is [{ LastRun: not RunWords.NotFetched }]);
+
+        // The switched row reads as off before the save ends, so wait for the stored status, then for the reload's new row.
+        var switched = Assert.Single(sources.Rows);
+        switched.IsEnabled = false;
+        await Until(() => Host.Sources?.GetSource(switched.Id)?.Status == SourceStatus.Disabled);
+        await Until(() => sources.Rows is [{ IsEnabled: false, FetchNowCommand: var fetch } row] && row != switched && !fetch.CanExecute(null));
         Assert.Equal(SourceStatus.Disabled, Host.Sources?.GetSource(sources.Rows[0].Id)?.Status);
 
         fail = true;
