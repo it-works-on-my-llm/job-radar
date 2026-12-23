@@ -7,10 +7,10 @@ using JobRadar.Rating;
 
 namespace JobRadar.App.ViewModels;
 
-/// <summary>The stored settings: days to keep postings and the Curated threshold.</summary>
-public sealed record StoredSettings(int Days, double Threshold);
+/// <summary>The stored settings: days to keep postings, and the active rules as text with their threshold.</summary>
+public sealed record StoredSettings(int Days, double Threshold, string Rules);
 
-/// <summary>What saving the threshold did, and whether every posting was then rescored.</summary>
+/// <summary>What saving rules did, and whether every posting was then rescored.</summary>
 public sealed record RulesSave(SaveRulesResult Result, bool Rescored);
 
 /// <summary>
@@ -20,6 +20,8 @@ public sealed record SettingsData(
     Func<StoredSettings> Read,
     Func<int, Task> SetDays,
     Func<double, Task<RulesSave>> SetThreshold,
+    Func<string, Task<RulesSave>> SaveRules,
+    string StarterRules,
     string DataFolder)
 {
     public static SettingsData From(AppHost host)
@@ -42,17 +44,19 @@ public sealed record SettingsData(
             () =>
             {
                 var rules = scores.GetActiveRuleSet()?.Document ?? "";
-                return new(settings.PostingWindowDays, RuleSet.TryLoad(Encoding.UTF8.GetBytes(rules), out var document, out _) ? document.Threshold ?? 0 : 0);
+                return new(settings.PostingWindowDays, RuleSet.TryLoad(Encoding.UTF8.GetBytes(rules), out var document, out _) ? document.Threshold ?? 0 : 0, rules);
             },
             days => settings.SetPostingWindowDaysAsync(days),
             threshold => Rescoring(() => host.SetThresholdAsync(threshold)),
+            rules => Rescoring(() => host.SaveRulesAsync(rules)),
+            Encoding.UTF8.GetString(DefaultRuleSet.Document),
             Path.GetFullPath(Path.GetDirectoryName(database.Path) ?? database.Path));
     }
 }
 
 /// <summary>
-/// The Settings page: how long postings are kept, the Curated threshold and where the data is. One save runs
-/// at a time, off the UI thread, and what was typed is kept if it fails.
+/// The Settings page: how long postings are kept, the Curated threshold, the rules as JSON and where the data is. One
+/// save runs at a time, off the UI thread, and what was typed is kept unless it was saved or discarded.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
@@ -64,10 +68,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     public const string RescoringText = "Saving and rescoring...";
     public const string DaysRangeText = "Enter a whole number from 1 to 90.";
     public const string ThresholdRangeText = "Enter a number from 0 to 100, with up to two decimals.";
+    public const string RuleEditsText = "Save or discard your rule changes first.";
     public const string LoadFailedText = "Couldn't load the settings.";
 
     private readonly SettingsData _data;
-    private StoredSettings _stored = new(Pruner.DefaultWindowDays, 0);
+    private StoredSettings _stored = new(Pruner.DefaultWindowDays, 0, "");
 
     public SettingsViewModel(SettingsData data)
     {
@@ -82,12 +87,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     /// <summary>True once the stored settings are shown; nothing can be saved before that.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveDaysCommand), nameof(SaveThresholdCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveDaysCommand), nameof(SaveThresholdCommand), nameof(SaveRulesCommand), nameof(DiscardRulesCommand), nameof(LoadStarterRulesCommand))]
     public partial bool IsLoaded { get; private set; }
 
     /// <summary>True while a save runs: the buttons are off and the boxes are read-only.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveDaysCommand), nameof(SaveThresholdCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveDaysCommand), nameof(SaveThresholdCommand), nameof(SaveRulesCommand), nameof(DiscardRulesCommand), nameof(LoadStarterRulesCommand))]
     public partial bool IsSaving { get; private set; }
 
     [ObservableProperty]
@@ -100,17 +105,32 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SaveThresholdCommand))]
     public partial string ThresholdInput { get; set; } = "";
 
+    /// <summary>The rules editor's text.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRuleEdits), nameof(ThresholdHint))]
+    [NotifyCanExecuteChangedFor(nameof(SaveThresholdCommand))]
+    public partial string RulesInput { get; set; } = "";
+
     [ObservableProperty]
     public partial string DaysMessage { get; private set; } = "";
 
     [ObservableProperty]
     public partial string ThresholdMessage { get; private set; } = "";
 
+    [ObservableProperty]
+    public partial string RulesMessage { get; private set; } = "";
+
+    /// <summary>What was wrong with the rules last saved, one entry per problem; kept while they're being fixed.</summary>
+    [ObservableProperty]
+    public partial IReadOnlyList<string> Problems { get; private set; } = [];
+
+    public bool HasRuleEdits => RulesInput != _stored.Rules;
+
     /// <summary>Why the days can't be saved as typed, or empty.</summary>
     public string DaysHint => !IsLoaded || Days is not null ? "" : DaysRangeText;
 
-    /// <summary>Why the threshold can't be saved now, or empty.</summary>
-    public string ThresholdHint => !IsLoaded || Threshold is not null ? "" : ThresholdRangeText;
+    /// <summary>Why the threshold can't be saved now, or empty. Rule changes come first: saving either would undo the other.</summary>
+    public string ThresholdHint => !IsLoaded ? "" : HasRuleEdits ? RuleEditsText : Threshold is not null ? "" : ThresholdRangeText;
 
     private int? Days =>
         int.TryParse(DaysInput.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var days)
@@ -140,7 +160,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        (DaysInput, ThresholdInput) = (Text(_stored.Days), Text(_stored.Threshold));
+        (DaysInput, ThresholdInput, RulesInput) = (Text(_stored.Days), Text(_stored.Threshold), _stored.Rules);
         IsLoaded = true;
     }
 
@@ -150,7 +170,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private bool CanSaveDays() => CanEdit() && Days is not null;
 
-    private bool CanSaveThreshold() => CanEdit() && Threshold is not null;
+    private bool CanSaveThreshold() => CanEdit() && !HasRuleEdits && Threshold is not null;
 
     [RelayCommand(CanExecute = nameof(CanSaveDays))]
     private Task SaveDaysAsync() => CanSaveDays() && Days is { } days
@@ -177,19 +197,61 @@ public sealed partial class SettingsViewModel : ObservableObject
                 return string.Join(" ", save.Result.Errors);
             }
 
-            _stored = _stored with { Threshold = (double)threshold };
-            ThresholdInput = Text(_stored.Threshold);
+            await ShowStoredRulesAsync(savedThreshold: true);
             return Words(save);
         })
         : Task.CompletedTask;
 
+    [RelayCommand(CanExecute = nameof(CanEdit))]
+    private Task SaveRulesAsync() => CanEdit()
+        ? SavingAsync(RescoringText, message => RulesMessage = message, async () =>
+        {
+            var rules = RulesInput;
+            var save = await Task.Run(() => _data.SaveRules(rules));
+            Problems = save.Result.Errors;
+            if (save.Result.Outcome == SaveRulesOutcome.Rejected)
+            {
+                return Problems.Count == 1 ? "Not saved. Fix this problem:" : $"Not saved. Fix these {Problems.Count} problems:";
+            }
+
+            await ShowStoredRulesAsync(savedThreshold: false);
+            return Words(save);
+        })
+        : Task.CompletedTask;
+
+    // Both stay on when there's nothing to discard or load, so pressing one never takes keyboard focus away.
+    [RelayCommand(CanExecute = nameof(CanEdit))]
+    private void DiscardRules() => Replace(_stored.Rules);
+
+    /// <summary>Fills the editor with the starter rules; they take effect only once saved.</summary>
+    [RelayCommand(CanExecute = nameof(CanEdit))]
+    private void LoadStarterRules() => Replace(_data.StarterRules);
+
+    private void Replace(string rules) => (RulesInput, Problems, RulesMessage) = (rules, [], "");
+
     private static string Words(RulesSave save) =>
         save.Result.Outcome == SaveRulesOutcome.Unchanged ? UnchangedText : save.Rescored ? RescoredText : RescoreLaterText;
+
+    // After a save: the editor shows the active rules, and the threshold box theirs unless another number waits in it.
+    private async Task ShowStoredRulesAsync(bool savedThreshold)
+    {
+        var untouched = ThresholdInput == Text(_stored.Threshold);
+        _stored = await Task.Run(_data.Read) with { Days = _stored.Days };
+        RulesInput = _stored.Rules;
+        if (savedThreshold || untouched)
+        {
+            ThresholdInput = Text(_stored.Threshold);
+        }
+
+        // The stored text changed under the editor's, which may itself be the same.
+        OnPropertyChanged(nameof(HasRuleEdits));
+        OnPropertyChanged(nameof(ThresholdHint));
+    }
 
     // Runs one save, showing its progress and then its result where show puts it, and clears the other results.
     private async Task SavingAsync(string progress, Action<string> show, Func<Task<string>> save)
     {
-        (DaysMessage, ThresholdMessage) = ("", "");
+        (DaysMessage, ThresholdMessage, RulesMessage) = ("", "", "");
         IsSaving = true;
         show(progress);
         var result = "";
@@ -220,4 +282,6 @@ public sealed partial class SettingsViewModel : ObservableObject
     partial void OnDaysInputChanged(string value) => DaysMessage = "";
 
     partial void OnThresholdInputChanged(string value) => ThresholdMessage = "";
+
+    partial void OnRulesInputChanged(string value) => RulesMessage = "";
 }
