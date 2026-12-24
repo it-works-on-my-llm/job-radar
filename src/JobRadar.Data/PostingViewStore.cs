@@ -37,6 +37,9 @@ public sealed record PostingListItem(
 public sealed record PostingDetail(
     PostingListItem Item, string ListingUrl, string SourceName, string BoardKey, byte[]? Description, StoredFields Fields, PostingScore? Score, RuleSetVersion? Rules);
 
+/// <summary>A posting's title as scoring reads it, with its company and locations, a JSON array of strings.</summary>
+public sealed record PostingTitle(string Title, string? Company = null, string? Locations = null);
+
 /// <summary>
 /// Reads postings for the All and Curated views and records which ones were opened. Reads go through the reader,
 /// writes through the writer. Save and dismiss are <see cref="PostingStore.SetPinnedAsync"/> and
@@ -64,6 +67,13 @@ public sealed class PostingViewStore(WriterService writer, DatabaseReader reader
         LEFT JOIN posting_score ps ON ps.posting_id = p.id AND ps.rule_set_version = v.version
         WHERE coalesce(s.dismissed, 0) = 0;
         """, r => (r.GetInt32(0), r.GetInt32(1))).Single());
+
+    /// <summary>The titles of the postings All lists, without the dismissed ones, in no order.</summary>
+    public IReadOnlyList<PostingTitle> ListTitles() => reader.Read(c => Db.Query(c, $"""
+        SELECT coalesce(p.title_clean, p.title), p.company, p.locations
+        FROM posting p LEFT JOIN seen s ON s.key = p.seen_key
+        WHERE coalesce(s.dismissed, 0) = 0;
+        """, r => new PostingTitle(r.GetString(0), Text(r, 1), Text(r, 2))));
 
     /// <summary>One posting with its listing, source, description, fields and score, or null when there's no such posting.</summary>
     public PostingDetail? GetPostingDetail(long id) =>

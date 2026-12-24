@@ -29,7 +29,7 @@ public sealed record TitleMatch(TitleFit Fit, string? Wanted, IReadOnlyList<stri
 /// set of words and the role words: the ones that can name the job, one for each part of the title. "Barista / Cashier"
 /// has two, and in "Analyst, Revenue Operations" it's "analyst" that counts.
 /// </summary>
-public sealed class TitleMatcher
+public sealed partial class TitleMatcher
 {
     private static readonly HashSet<string> _fillers = new(["of", "the", "and", "for", "to", "a", "an", "in", "at", "with"], StringComparer.Ordinal);
 
@@ -81,6 +81,14 @@ public sealed class TitleMatcher
         return best;
     }
 
+    /// <summary>How well the title fits each wanted one, in their order.</summary>
+    public IReadOnlyList<TitleFit> FitEach(string title)
+    {
+        ArgumentNullException.ThrowIfNull(title);
+        var posting = Prepare(title, _pack);
+        return _wanted.ConvertAll(wanted => Compare(wanted.Title, posting));
+    }
+
     /// <summary>
     /// Every word of a title as titles are compared: folded, without a plural "s", split at slashes and hyphens, and with
     /// abbreviations spelled out. Levels and small words stay.
@@ -108,7 +116,7 @@ public sealed class TitleMatcher
     private static PreparedTitle Prepare(string title, LanguagePack pack)
     {
         var parts = Split(TitleCleaner.Clean(title, pack));
-        var intern = parts.Exists(part => TitleWords.OwnLevels(part.ConvertAll(w => w.Key), pack).Exists(m => m.Alias.Level == "intern"));
+        var intern = HasInternLevel(parts, pack);
         var kept = parts.ConvertAll(part => WithoutLevels(part, intern, pack));
 
         // A title that's only a level, such as "Lead", keeps it.
@@ -136,9 +144,10 @@ public sealed class TitleMatcher
     }
 
     /// <summary>The title's words in its parts, split at commas, brackets, slashes, bars, colons and spaced dashes.</summary>
-    private static List<List<Word>> Split(string title)
+    private static List<List<Word>> Split(string title) => Split(Normalizer.Normalize(title));
+
+    private static List<List<Word>> Split(NormText text)
     {
-        var text = Normalizer.Normalize(title);
         List<List<Word>> parts = [[]];
         foreach (var token in Tokenizer.Tokenize(text))
         {
@@ -155,6 +164,7 @@ public sealed class TitleMatcher
 
             // The tokenizer keeps "rn/lpn" whole.
             var pieces = s.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            var start = token.Start;
             for (var i = 0; i < pieces.Length; i++)
             {
                 if (i > 0)
@@ -163,7 +173,8 @@ public sealed class TitleMatcher
                 }
 
                 var folded = Normalizer.FoldKey(pieces[i]);
-                parts[^1].Add(new(folded, _roleEnds.Contains(folded)));
+                parts[^1].Add(new(folded, _roleEnds.Contains(folded), start, pieces[i].Length));
+                start += pieces[i].Length + 1;
             }
         }
 
@@ -233,8 +244,8 @@ public sealed class TitleMatcher
     /// </summary>
     private sealed record PreparedTitle(OrderedDictionary<string, string> Words, IReadOnlySet<string> Own, IReadOnlyList<string> Roles);
 
-    /// <summary>A folded word, and whether the job's name ends before it.</summary>
-    private readonly record struct Word(string Folded, bool EndsRole)
+    /// <summary>A folded word, whether the job's name ends before it, and where it is in the title, with no length when it isn't there.</summary>
+    private readonly record struct Word(string Folded, bool EndsRole, int Start = 0, int Length = 0)
     {
         public string Key => LanguagePack.Singular(Folded);
 

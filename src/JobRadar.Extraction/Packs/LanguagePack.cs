@@ -113,9 +113,10 @@ public sealed class LanguagePack
         var inside = new bool[words.Count];
         for (var i = 0; i < words.Count; i++)
         {
+            var first = Singular(words[i]);
             foreach (var phrase in _notLevels)
             {
-                if (i + phrase.Length <= words.Count && phrase.Select((word, j) => word == Singular(words[i + j])).All(same => same))
+                if (phrase[0] == first && i + phrase.Length <= words.Count && phrase.Select((word, j) => word == Singular(words[i + j])).All(same => same))
                 {
                     Array.Fill(inside, true, i, phrase.Length);
                 }

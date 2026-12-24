@@ -77,7 +77,7 @@ public sealed class IngestScorer(Action<string>? onSkipped = null)
     };
 
     /// <summary>The stored locations; none when there are none or they can't be read.</summary>
-    private static IReadOnlyList<string> Locations(string? json)
+    internal static IReadOnlyList<string> Locations(string? json)
     {
         try
         {
