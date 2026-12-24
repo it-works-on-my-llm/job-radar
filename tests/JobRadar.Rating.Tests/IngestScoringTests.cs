@@ -130,6 +130,22 @@ public sealed class IngestScoringTests : IAsyncDisposable
         Assert.Equal(["Posting 1 wasn't scored (ArgumentNullException)."], reports);
     }
 
+    [Theory]
+    [InlineData("""["Denver, CO"]""", true)]
+    [InlineData("""["Denver, CO", "Columbus, OH"]""", false)]
+    [InlineData("""["Denver, CO", 7]""", false)]
+    [InlineData("[\"Denver, CO\"", false)]
+    [InlineData("7", false)]
+    [InlineData(null, false)]
+    public void TheProfileIsComparedWithTheStoredLocations(string? locations, bool excluded)
+    {
+        const string Places = """{ "schemaVersion": 1, "name": "Test", "threshold": 50, "concepts": [], "knockouts": [{ "type": "places", "id": "p", "reason": "r" }], "factors": [""";
+        const string Fresh = """{ "type": "age", "id": "fresh", "maxPoints": 100, "value": { "fn": "decay", "shape": "exp", "origin": 0, "offset": 0, "scale": 24, "decay": 0.5 }, "missing": { "policy": "neutral" } }] }""";
+        var scorer = new IngestScorer { Profile = CompiledProfile.Compile(new(1, Places: ["Ohio"])) };
+        var scores = scorer.Score(new RuleSetVersion(1, "Test", Places + Fresh), [new(1, "Baker", null, null, 3, null, null, null, null, null, locations)], _t0);
+        Assert.Equal(excluded, Assert.Single(scores).Excluded);
+    }
+
     [Fact]
     public void ARuleSetThatDoesNotLoadScoresNothing()
     {

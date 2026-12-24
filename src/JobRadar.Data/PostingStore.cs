@@ -29,11 +29,11 @@ public sealed record PostingRow(
 /// <summary>
 /// A stored posting as scoring reads it, just after ingest wrote it. Title is the clean title when there is one.
 /// DescriptionData is the stored description. Workplace and SalaryPeriod are the 0004 codes, salary amounts are
-/// minor units and EffectiveAt is UTC Unix seconds.
+/// minor units, EffectiveAt is UTC Unix seconds and Locations is a JSON array of strings.
 /// </summary>
 public sealed record ScoringCandidate(
     long PostingId, string Title, byte[]? DescriptionData, string? Company, int? Workplace, long? SalaryMinMinor, long? SalaryMaxMinor,
-    string? SalaryCurrency, int? SalaryPeriod, long? EffectiveAt);
+    string? SalaryCurrency, int? SalaryPeriod, long? EffectiveAt, string? Locations = null);
 
 /// <summary>Scores postings against a rule set as of a time. A posting it can't score is left out of the result.</summary>
 public delegate IReadOnlyList<PostingScore> ScorePostings(RuleSetVersion rules, IReadOnlyList<ScoringCandidate> postings, DateTimeOffset asOf);
@@ -323,10 +323,10 @@ public sealed class PostingStore(WriterService writer, DatabaseReader reader)
         var ids = JsonArray(postingIds, (json, id) => json.WriteNumberValue(id));
         return Db.Query(c, $"""
             SELECT p.id, coalesce(p.title_clean, p.title), d.data, p.company, p.workplace, p.salary_min_minor, p.salary_max_minor,
-                   p.salary_currency, p.salary_period, p.effective_at
+                   p.salary_currency, p.salary_period, p.effective_at, p.locations
             FROM posting p LEFT JOIN description d ON d.hash = p.description_hash
             WHERE p.id IN (SELECT value FROM json_each({ids})) ORDER BY p.id;
-            """, r => new ScoringCandidate(r.GetInt64(0), r.GetString(1), Blob(r, 2), Text(r, 3), Int(r, 4), Long(r, 5), Long(r, 6), Text(r, 7), Int(r, 8), Long(r, 9)));
+            """, r => new ScoringCandidate(r.GetInt64(0), r.GetString(1), Blob(r, 2), Text(r, 3), Int(r, 4), Long(r, 5), Long(r, 6), Text(r, 7), Int(r, 8), Long(r, 9), Text(r, 10)));
     }
 
     /// <summary>The batch's job ids as one JSON array, so the close query binds a single parameter.</summary>

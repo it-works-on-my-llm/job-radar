@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using JobRadar.Data;
 using JobRadar.Sources.RichText;
 
@@ -8,10 +9,19 @@ namespace JobRadar.Rating;
 /// Scores postings at ingest: the app passes <see cref="Score"/> to PostingIngest. Each rule-set version is loaded and
 /// compiled once. A posting that fails to score is left out so the batch is kept, and <paramref name="onSkipped"/>
 /// hears its id and the exception type, never its text. Ingest runs on the single writer, so the cached plan needs no lock.
+/// The profile can be swapped at any time; a batch being scored keeps the one it started with.
 /// </summary>
 public sealed class IngestScorer(Action<string>? onSkipped = null)
 {
     private (long Version, ScoringPlan Plan)? _cached;
+    private volatile CompiledProfile _profile = CompiledProfile.Empty;
+
+    /// <summary>What postings are compared with from the next batch on; empty until it's set.</summary>
+    public CompiledProfile Profile
+    {
+        get => _profile;
+        set => _profile = value ?? throw new ArgumentNullException(nameof(value));
+    }
 
     public IReadOnlyList<PostingScore> Score(RuleSetVersion rules, IReadOnlyList<ScoringCandidate> postings, DateTimeOffset asOf)
     {
@@ -31,12 +41,13 @@ public sealed class IngestScorer(Action<string>? onSkipped = null)
             }
         }
 
+        var profile = _profile;
         var scores = new List<PostingScore>(postings.Count);
         foreach (var posting in postings)
         {
             try
             {
-                var result = Scorer.Score(cached.Plan, CompiledProfile.Empty, Input(posting), asOf);
+                var result = Scorer.Score(cached.Plan, profile, Input(posting), asOf);
                 scores.Add(new(posting.PostingId, result.Score, result.Curated, result.Excluded, ScoreExplanation.StaticPoints(result), asOf, ScoreExplanation.Encode(result)));
             }
 #pragma warning disable CA1031 // One posting's failure must not lose the batch; it's reported and left unscored.
@@ -60,7 +71,24 @@ public sealed class IngestScorer(Action<string>? onSkipped = null)
         p.SalaryMaxMinor,
         p.SalaryCurrency,
         p.SalaryPeriod switch { 1 => "year", 2 => "month", 3 => "week", 4 => "day", 5 => "hour", _ => null },
-        p.EffectiveAt is { } at ? DateTimeOffset.FromUnixTimeSeconds(at) : null);
+        p.EffectiveAt is { } at ? DateTimeOffset.FromUnixTimeSeconds(at) : null)
+    {
+        Locations = Locations(p.Locations),
+    };
+
+    /// <summary>The stored locations; none when there are none or they can't be read.</summary>
+    private static IReadOnlyList<string> Locations(string? json)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json ?? "[]");
+            return [.. document.RootElement.EnumerateArray().Select(location => location.GetString() ?? "")];
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidOperationException)
+        {
+            return [];
+        }
+    }
 
     /// <summary>The description's text, one block per line; empty when there's none or it can't be decoded.</summary>
     private static string Description(byte[]? data) =>

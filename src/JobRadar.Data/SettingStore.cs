@@ -9,6 +9,10 @@ namespace JobRadar.Data;
 public sealed class SettingStore(WriterService writer, DatabaseReader reader, TimeProvider? time = null)
 {
     public const string PostingWindowDaysKey = "posting_window_days";
+
+    /// <summary>What the person is looking for, as JSON; the app reads and checks it.</summary>
+    public const string ProfileKey = "profile";
+
     public const int MinPostingWindowDays = 1;
     public const int MaxPostingWindowDays = 90;
 
