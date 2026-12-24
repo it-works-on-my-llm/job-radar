@@ -1,7 +1,17 @@
 # Using Job Radar
 
-This guide covers everyday use: adding job boards, sorting through postings, and making the scores
-fit what you're looking for. To install Job Radar, see [Installing Job Radar](install.md).
+This guide covers everyday use: adding job boards, saying what you're looking for, and sorting through
+postings. To install Job Radar, see [Installing Job Radar](install.md).
+
+## Get started
+
+1. **Add a board**, so there are postings to look at. [Add your first board](#add-your-first-board)
+   shows how.
+2. **Set up your profile.** Open the **Profile** tab, type the job titles you want, one per line, and
+   press **Save**. [Say what you're looking for](#say-what-youre-looking-for) explains the other
+   fields.
+3. **Read Curated.** On the **Postings** tab, choose **Curated** to see the postings that fit you, best
+   first.
 
 ## Add your first board
 
@@ -34,6 +44,80 @@ next to it.
   <source media="(prefers-color-scheme: dark)" srcset="images/sources-dark.png">
   <img src="images/sources-light.png" alt="The Sources tab with three boards, each with its last run, an on/off switch and a Fetch now button">
 </picture>
+
+## Say what you're looking for
+
+The **Profile** tab decides which postings are Curated. Everything on it is optional, and an empty
+field means anything is fine.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/profile-dark.png">
+  <img src="images/profile-light.png" alt="The Profile tab with three job titles, how many postings fit each one, and buttons that add other titles">
+</picture>
+
+| Field | What it does |
+|---|---|
+| Job titles | Leaves out every other kind of job. A title that fits scores higher than one that's only related. |
+| Titles to avoid | Leaves out postings with these words in the title. |
+| Level | Leaves out postings below your range, and those more than one step above it. |
+| Work mode | Leaves out postings that work in a way you didn't tick. |
+| Places | Leaves out hybrid and on-site jobs that are somewhere else. A city, a state or a country works. |
+| Least pay | Gives jobs that pay less a lower score. It never leaves one out. |
+
+**One step above** your range still shows, with a lower score, because it may be worth a try. If your
+range ends at mid level, you still see senior jobs, but not lead ones.
+
+Press **Save** when you're done. Job Radar scores every posting again and says how many are Curated.
+
+### Check your titles
+
+Companies use many names for the same job. **Check titles** shows how many of your postings fit each
+title you typed. A related posting is in the same field, but in another role, such as "Revenue
+Operations Specialist" for "Revenue Operations Analyst".
+
+Under **Also in your postings** are other names that jobs like yours go by. Press one to add it to your
+titles. Nothing changes until you press **Save**.
+
+### Two examples
+
+| | Starting out | Senior |
+|---|---|---|
+| Job titles | Registered Nurse, Staff Nurse, Graduate Nurse | Marketing Director, Head of Marketing, VP Marketing |
+| Titles to avoid | Travel | Assistant |
+| Level | From "Intern or trainee" to "Entry level or junior" | From "Principal, head or director" to "Vice president" |
+| Work mode | On-site | Remote, Hybrid |
+| Places | Columbus, OH | Chicago, IL |
+| Least pay | 30 USD per hour | 150,000 USD per year |
+
+### When a posting doesn't say
+
+Many postings leave out the pay, the level or the work mode. The details then read "the posting doesn't
+say". A posting is never left out for that. It gets a middle score for that part, so you can check for
+yourself.
+
+### If Curated shows too little or too much
+
+Too little:
+
+- Press **Check titles** and add the names that fit.
+- Widen the level range, or tick another work mode.
+- Remove a place or a title to avoid.
+- Open **All** and select a posting marked **Excluded** to see why it was left out.
+
+Too much:
+
+- Use longer titles: "Marketing Analyst" instead of "Analyst".
+- Add words you keep seeing to **Titles to avoid**.
+- Narrow the level range.
+- [Raise the threshold](#change-the-threshold).
+
+### What it can't do yet
+
+- **Remote jobs in another country.** A remote job is never left out for its place, even when it's only
+  open to people somewhere else. Check the posting before you apply.
+- **A level for each title.** One range counts for all your titles.
+- **Other languages.** Titles in other languages are compared word by word, but short forms and level
+  words are only known in English, so they fit less well.
 
 ## When boards are checked
 
@@ -92,7 +176,8 @@ S and D work while the list is focused. On a Mac, use Control for these keys, no
 
 ## How scores work
 
-Job Radar's starting rules compare each posting with what you're looking for. First they leave out
+Job Radar's starting rules compare each posting with
+[your profile](#say-what-youre-looking-for). First they leave out
 postings that don't fit: another kind of job, a title to avoid, a level below yours or more than one
 step above it, or a work mode or place you don't want. A posting that doesn't mention one of these is
 never left out for it.
@@ -112,14 +197,8 @@ If a posting doesn't give a detail, that part gets a middle value instead of zer
 for `mode` and 6 for `pay`. Pay in another currency also gets 6. If it doesn't give its date, Job
 Radar counts from when it first found it. A posting that mentions no benefits gets 0 for `benefits`.
 
-### Say what you're looking for
-
-Open the **Profile** tab, fill in what matters to you and press **Save**. Job Radar then scores every
-posting again and says how many are Curated. If that's too few, add more job titles or remove a limit.
-
-Everything there is optional, and an empty field means anything is fine: it leaves nothing out, and
-its part of the score gives every posting all its points. With nothing filled in, every posting scores
-at least 77, so it's in Curated.
+An empty field in your profile gives every posting all the points for its part. With nothing filled in,
+every posting scores at least 77, so it's in Curated.
 
 ### Change the threshold
 
