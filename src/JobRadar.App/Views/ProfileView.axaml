@@ -15,12 +15,25 @@
     <Style Selector="TextBlock.field">
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+    <Style Selector="Border.notice">
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCautionBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+    </Style>
     <Style Selector="TextBlock.help">
       <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
   </UserControl.Styles>
   <ScrollViewer x:Name="Scroller">
     <StackPanel Spacing="16" Margin="0,0,12,0" MaxWidth="640" HorizontalAlignment="Left">
+      <Border x:Name="UnreadBox" Classes="notice" IsVisible="{Binding UnreadNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+        <TextBlock x:Name="UnreadText" Text="{Binding UnreadNotice}" TextWrapping="Wrap" />
+      </Border>
+      <Border x:Name="UnusedBox" Classes="notice" IsVisible="{Binding UnusedNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}">
+        <TextBlock x:Name="UnusedText" Text="{Binding UnusedNotice}" TextWrapping="Wrap" />
+      </Border>
       <StackPanel Spacing="4">
         <TextBlock x:Name="Heading" Text="What are you looking for?" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
         <TextBlock Text="Everything here is optional. If a field is empty, anything is fine." TextWrapping="Wrap" />

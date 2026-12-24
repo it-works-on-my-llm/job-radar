@@ -1,26 +1,31 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using JobRadar.Rating;
 
 namespace JobRadar.App.ViewModels;
 
+/// <summary>The profile in use, why the stored one couldn't be read if it couldn't, and whether any active rule uses it.</summary>
+public sealed record ProfileState(ProfileDocument Document, IReadOnlyList<string> Problems, bool RulesUseIt);
+
 /// <summary>What saving a profile did, whether every posting was then rescored, and how many are Curated now, of how many.</summary>
 public sealed record ProfileSave(SaveProfileResult Result, bool Rescored, int Curated, int Total);
 
 /// <summary>What the Profile page reads and writes. Both can touch the database, so callers run them off the UI thread.</summary>
-public sealed record ProfileData(Func<ProfileDocument> Read, Func<ProfileDocument, Task<ProfileSave>> Save)
+public sealed record ProfileData(Func<ProfileState> Read, Func<ProfileDocument, Task<ProfileSave>> Save)
 {
     public static ProfileData From(AppHost host)
     {
         ArgumentNullException.ThrowIfNull(host);
-        if (host.Views is not { } views)
+        if (host is not { Views: { } views, Scores: { } scores })
         {
             throw new InvalidOperationException("The app host hasn't started.");
         }
 
-        return new(() => host.CurrentProfile, async document =>
+        return new(() => new(host.CurrentProfile, host.ProfileProblems, scores.GetActiveRuleSet() is { } active
+            && RuleSet.TryLoad(Encoding.UTF8.GetBytes(active.Document), out var rules, out _) && RuleSet.UsesProfile(rules)), async document =>
         {
             // A failed rescore keeps the profile and is only counted, so the count tells whether this one worked.
             var failures = host.RescoreFailures;
@@ -39,6 +44,8 @@ public sealed partial class ProfileViewModel : ObservableObject
 {
     public const string LoadFailedText = "Couldn't load your profile.";
     public const string NothingCuratedText = "Try more titles or fewer limits.";
+    public const string UnreadText = "Your saved profile couldn't be read, so nothing is set. Saving here replaces it.";
+    public const string UnusedText = "Your rules don't use this page. To use it, open Settings, press Load starter rules, then Save rules.";
 
     private static readonly HashSet<string> _inputs = new(
         [nameof(Titles), nameof(AvoidTitles), nameof(LevelFrom), nameof(LevelTo), nameof(Remote), nameof(Hybrid), nameof(OnSite), nameof(Places),
@@ -46,6 +53,10 @@ public sealed partial class ProfileViewModel : ObservableObject
 
     private readonly ProfileData _data;
     private ProfileDocument _stored = new(1);
+
+    // Reads are numbered as they start, so one that finishes late never replaces what a later one showed.
+    private int _lastRead;
+    private int _shownRead;
 
     public ProfileViewModel(ProfileData data)
     {
@@ -106,6 +117,18 @@ public sealed partial class ProfileViewModel : ObservableObject
     [ObservableProperty]
     public partial string Message { get; private set; } = "";
 
+    /// <summary>Why the stored profile isn't shown, when it couldn't be read; empty otherwise.</summary>
+    [ObservableProperty]
+    public partial string UnreadNotice { get; private set; } = "";
+
+    /// <summary>What to do when no active rule uses the profile; empty when one does.</summary>
+    [ObservableProperty]
+    public partial string UnusedNotice { get; private set; } = "";
+
+    /// <summary>Whether the profile in use has nothing set, whatever is typed.</summary>
+    [ObservableProperty]
+    public partial bool IsEmpty { get; private set; } = true;
+
     /// <summary>What was wrong with the profile last saved, one entry per problem; kept while they're being fixed.</summary>
     [ObservableProperty]
     public partial IReadOnlyList<string> Problems { get; private set; } = [];
@@ -115,7 +138,7 @@ public sealed partial class ProfileViewModel : ObservableObject
     {
         try
         {
-            _stored = await Task.Run(_data.Read);
+            _stored = await ReadAsync();
         }
 #pragma warning disable CA1031 // A failed read is shown on the page; saving stays off.
         catch (Exception exception) when (exception is not OutOfMemoryException)
@@ -127,6 +150,38 @@ public sealed partial class ProfileViewModel : ObservableObject
 
         Show(ProfileForm.From(_stored));
         IsLoaded = true;
+    }
+
+    /// <summary>
+    /// Updates the notices and whether the profile is empty, after the rules or the profile changed; what's typed stays. A
+    /// failed read keeps what's shown. Call on the UI thread.
+    /// </summary>
+    public async Task RefreshAsync()
+    {
+        try
+        {
+            await ReadAsync();
+        }
+#pragma warning disable CA1031 // The next change tries again.
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+#pragma warning restore CA1031
+        {
+        }
+    }
+
+    private async Task<ProfileDocument> ReadAsync()
+    {
+        var number = ++_lastRead;
+        var state = await Task.Run(_data.Read);
+        if (number > _shownRead)
+        {
+            _shownRead = number;
+            UnreadNotice = state.Problems.Count == 0 ? "" : state.Problems.Contains(Profile.NewerVersionText) ? $"{UnreadText} {Profile.NewerVersionText}" : UnreadText;
+            UnusedNotice = state.RulesUseIt ? "" : UnusedText;
+            IsEmpty = Profile.IsEmpty(state.Document);
+        }
+
+        return state.Document;
     }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -194,6 +249,7 @@ public sealed partial class ProfileViewModel : ObservableObject
             default:
                 _stored = document;
                 Show(ProfileForm.From(document));
+                await RefreshAsync();
                 WriteSucceeded?.Invoke(this, EventArgs.Empty);
                 return save.Rescored ? Counted(save.Curated, save.Total) : SettingsViewModel.RescoreLaterText;
         }

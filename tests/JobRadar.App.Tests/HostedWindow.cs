@@ -40,11 +40,16 @@ internal sealed class HostedWindow : IAsyncDisposable
     /// <summary>Seeds the database before the host opens it, then starts the host and shows the window with the data loaded.</summary>
     public static async Task<HostedWindow> StartAsync(
         Func<SourceStore, PostingStore, DateTimeOffset, Task>? seed = null, Func<SourcesData, SourcesData>? sources = null, Func<SettingsData, SettingsData>? settings = null,
-        Func<ProfileData, ProfileData>? profile = null)
+        Func<ProfileData, ProfileData>? profile = null, string? storedProfile = null)
     {
         var hosted = new HostedWindow();
         await using (var database = Database.Open(hosted._folder))
         {
+            if (storedProfile is not null)
+            {
+                await new SettingStore(database.Writer, database.Reader).SetAsync(SettingStore.ProfileKey, storedProfile);
+            }
+
             await (seed?.Invoke(new(database.Writer, database.Reader), new(database.Writer, database.Reader), hosted.Time.GetUtcNow()) ?? Task.CompletedTask);
         }
 

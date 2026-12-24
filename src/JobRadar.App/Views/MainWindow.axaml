@@ -35,6 +35,16 @@
       <TabItem x:Name="PostingsTab" Header="Postings">
         <DockPanel>
         <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="0,0,0,12">
+          <Border x:Name="ProfileCard" Padding="12,6" CornerRadius="4" IsVisible="{Binding ShowsProfileCard}"
+                  Background="{DynamicResource SubtleFillColorSecondaryBrush}" BorderBrush="{DynamicResource SystemFillColorAttentionBrush}" BorderThickness="1">
+            <WrapPanel ItemSpacing="12" LineSpacing="8">
+              <TextBlock x:Name="ProfileCardText" Text="Tell Job Radar what you're looking for, so Curated shows jobs that fit you." TextWrapping="Wrap" VerticalAlignment="Center" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Button x:Name="SetUpProfileButton" Content="Set up profile" Command="{Binding SetUpProfileCommand}" AutomationProperties.HelpText="Opens the Profile tab" />
+                <Button x:Name="NotNowButton" Content="Not now" Command="{Binding HideProfileCardCommand}" AutomationProperties.HelpText="Hides this until the next start" />
+              </StackPanel>
+            </WrapPanel>
+          </Border>
           <StackPanel x:Name="ViewSwitch" Orientation="Horizontal" Spacing="12" AutomationProperties.Name="View">
             <RadioButton x:Name="AllButton" GroupName="View" Content="All" IsChecked="{Binding IsAllView}" />
             <RadioButton x:Name="CuratedButton" GroupName="View" Content="Curated" IsChecked="{Binding IsCuratedView}" />
