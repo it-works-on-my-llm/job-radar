@@ -31,6 +31,16 @@ software	Software Engineer	Software Engineering Intern	strong
 software	Software Engineer	Software Engineering Intern 2027	strong
 software	Software Engineer	Engineering Internship, Software	strong
 software	Software Engineering Intern	Software Engineer Intern	strong
+software	Software Engineer	Intern - Software Engineering	strong
+software	Software Engineer	Software Engineering / Summer Intern	strong
+software	Software Engineer	Software Engineering/Internship	strong
+software	Software Engineer	Trainee (Software Engineering)	strong
+software	Software Engineer	Intern: Software Engineering, Payments	strong
+software	Software Engineering Intern	Intern, Software Engineering	strong
+software	Software Engineer	Director, Internship Programs / Software Engineering	none
+software	Software Engineer	Recruiter for Interns, Software Engineering	none
+software	Software Engineer	Internship - Software Engineering Manager	none
+software	Software Engineer	Intern, Civil Engineering	none
 software	Software Developer	Software Development Intern	strong
 software	Software Engineer	Sales Engineer	none
 software	Software Engineer	Staff Software Engineer, Payments	strong
@@ -66,6 +76,7 @@ software	Data Engineer	Data Engineer: Platform	strong
 software	Data Engineer	Head of Data Engineering	none
 software	Data Analyst	Data Analytics Internship	strong
 software	Data Analyst	Data Analytics Manager	none
+software	Data Analyst	Intern, Data Analytics	strong
 sales	SDR	Sales Development Representative	strong
 sales	SDR	Sales Development Rep - Mid-Market	strong
 sales	SDR	Manager, Sales Development	partial
@@ -138,6 +149,8 @@ nursing	Nurse	Nurse Manager	none
 nursing	Nurse	Nursing Assistant	none
 nursing	Nurse	Nursing Intern	strong
 nursing	Nurse	Nursing Assistant Trainee	none
+nursing	Nurse	Trainee - Nursing	strong
+nursing	Nursing Assistant	Nursing Assistant Trainee	strong
 teaching	School Principal	Elementary School Principal	strong
 teaching	School Principal	School Principals	strong
 teaching	School Principal	Assistant to the School Principal	none
@@ -201,6 +214,7 @@ people	HR Administrator	System Administrator	none
 people	Recruiter	Recruiting Intern	strong
 people	Recruiter	Intern Recruiter	strong
 people	Program Manager	Internship Program Manager	strong
+people	Program Director	Director, Internship Programs	strong
 other	Développeur Logiciel	Developpeur Logiciel Sénior	strong
 other	Инженер	Старший инженер	strong
 other	Software Engineer	ソフトウェアエンジニア	none

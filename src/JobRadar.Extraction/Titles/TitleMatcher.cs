@@ -108,7 +108,8 @@ public sealed class TitleMatcher
     private static PreparedTitle Prepare(string title, LanguagePack pack)
     {
         var parts = Split(TitleCleaner.Clean(title, pack));
-        var kept = parts.ConvertAll(part => WithoutLevels(part, pack));
+        var intern = parts.Exists(part => TitleWords.OwnLevels(part.ConvertAll(w => w.Key), pack).Exists(m => m.Alias.Level == "intern"));
+        var kept = parts.ConvertAll(part => WithoutLevels(part, intern, pack));
 
         // A title that's only a level, such as "Lead", keeps it.
         if (!kept.Exists(part => part.Exists(w => w.NamesSomething)))
@@ -187,14 +188,14 @@ public sealed class TitleMatcher
     }
 
     /// <summary>
-    /// A part without the words for levels that only modify a job, and without a ladder at its end ("Analyst II"). When
-    /// that takes out an intern word, a field left at the end becomes the job: "Software Engineering Intern" is a software
-    /// engineer.
+    /// A part without the words for levels that only modify a job, and without a ladder at its end ("Analyst II"). In an
+    /// intern's title, a field left at the end becomes the job, whichever part says it's an intern's: "Software Engineering
+    /// Intern" and "Intern - Software Engineering" are both a software engineer.
     /// </summary>
-    private static List<Word> WithoutLevels(List<Word> part, LanguagePack pack)
+    private static List<Word> WithoutLevels(List<Word> part, bool intern, LanguagePack pack)
     {
         var words = part.ConvertAll(w => w.Key);
-        var levels = TitleWords.MatchAliases(words, pack).Where(m => pack.LevelModifiers.Contains(m.Alias.Level)).ToList();
+        var levels = TitleWords.MatchAliases(words, pack).Where(m => pack.LevelModifiers.Contains(m.Alias.Level));
         var drop = levels.SelectMany(m => Enumerable.Range(m.Start, m.Length)).ToHashSet();
         var kept = part.Where((_, i) => !drop.Contains(i)).ToList();
         if (kept.Count > 0 && pack.Ladders.ContainsKey(kept[^1].Key))
@@ -203,7 +204,7 @@ public sealed class TitleMatcher
         }
 
         var last = kept.FindLastIndex(w => !w.Folded.All(char.IsAsciiDigit));
-        if (last >= 0 && levels.Exists(m => m.Alias.Level == "intern") && pack.InternFields.TryGetValue(kept[last].Key, out var job))
+        if (last >= 0 && intern && pack.InternFields.TryGetValue(kept[last].Key, out var job))
         {
             kept[last] = new(job, EndsRole: false);
         }
