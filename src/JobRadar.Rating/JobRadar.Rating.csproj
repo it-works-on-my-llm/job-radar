@@ -10,5 +10,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Defaults/default-rules.json" LogicalName="JobRadar.Rating.Defaults.default-rules.json" />
+    <EmbeddedResource Include="Defaults/places.json" LogicalName="JobRadar.Rating.Defaults.places.json" />
   </ItemGroup>
 </Project>
