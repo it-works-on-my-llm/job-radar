@@ -1,6 +1,11 @@
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using JobRadar.App.ViewModels;
 
 namespace JobRadar.App.Views;
@@ -15,6 +20,7 @@ public sealed partial class ProfileView : UserControl
     {
         InitializeComponent();
         _focus = new(this);
+        SuggestionList.AddHandler(Button.ClickEvent, OnSuggestionAdded);
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -31,6 +37,22 @@ public sealed partial class ProfileView : UserControl
         }
 
         base.OnDataContextChanged(e);
+    }
+
+    // A suggestion goes away once it's added, so focus moves to the one that takes its place, or to the titles after the last.
+    private void OnSuggestionAdded(object? sender, RoutedEventArgs e)
+    {
+        if ((e.Source as Visual)?.FindAncestorOfType<ContentPresenter>() is not { } container)
+        {
+            return;
+        }
+
+        var at = SuggestionList.IndexFromContainer(container);
+        Dispatcher.UIThread.Post(() =>
+        {
+            var next = (InputElement?)SuggestionList.ContainerFromIndex(at)?.FindDescendantOfType<Button>() ?? TitlesBox;
+            next.Focus(NavigationMethod.Tab);
+        }, DispatcherPriority.Background);
     }
 
     private void OnModelChanged(object? sender, PropertyChangedEventArgs e)

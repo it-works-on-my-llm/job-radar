@@ -44,6 +44,35 @@
                    Text="One per line, as employers write them. Add every name the job goes by, such as Registered Nurse and Staff Nurse." />
         <TextBox x:Name="TitlesBox" Classes="lines" Text="{Binding Titles}" IsReadOnly="{Binding IsSaving}"
                  AutomationProperties.Name="Job titles" AutomationProperties.HelpText="{Binding #TitlesHelp.Text}" />
+        <Button x:Name="CheckButton" Content="Check titles" Command="{Binding CheckTitlesCommand}"
+                AutomationProperties.HelpText="Counts the postings that fit each title, and suggests others" />
+        <TextBlock x:Name="CheckText" Classes="help" Text="{Binding CheckSummary}" IsVisible="{Binding CheckSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}"
+                   AutomationProperties.LiveSetting="Polite" />
+        <ItemsControl x:Name="CountList" ItemsSource="{Binding TitleCounts}" IsVisible="{Binding TitleCounts.Count, FallbackValue=False}" AutomationProperties.Name="Postings for each title">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <StackPanel x:Name="SuggestionBox" Spacing="6" IsVisible="{Binding Suggestions.Count, FallbackValue=False}">
+          <TextBlock x:Name="SuggestionLabel" Text="Also in your postings:" />
+          <ItemsControl x:Name="SuggestionList" ItemsSource="{Binding Suggestions}" AutomationProperties.Name="Suggested titles">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel ItemSpacing="8" LineSpacing="8" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:SuggestedTitle">
+                <Button Command="{Binding Add}" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="Adds it to your job titles">
+                  <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                </Button>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+        <TextBlock x:Name="FullText" Classes="help" Text="{Binding FullText}" IsVisible="{Binding FullText, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
       </StackPanel>
       <StackPanel Spacing="6">
         <TextBlock Classes="field" Text="Titles to avoid" />

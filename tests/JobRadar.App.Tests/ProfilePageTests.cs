@@ -45,7 +45,7 @@ public sealed class ProfilePageTests : IDisposable
 
         Control[] order =
         [
-            page.TitlesBox, page.AvoidBox, page.FromChoice, page.ToChoice, page.RemoteBox, page.HybridBox, page.OnSiteBox, page.PlacesBox, page.AmountBox,
+            page.TitlesBox, page.CheckButton, page.AvoidBox, page.FromChoice, page.ToChoice, page.RemoteBox, page.HybridBox, page.OnSiteBox, page.PlacesBox, page.AmountBox,
             page.CurrencyBox, page.PeriodChoice, page.SaveButton, page.DiscardButton,
         ];
         page.TitlesBox.Focus();
@@ -70,6 +70,7 @@ public sealed class ProfilePageTests : IDisposable
         window.KeyTextInput("Widget Engineer");
         hosted.Press(PhysicalKey.Enter);
         window.KeyTextInput("Gadget Engineer");
+        hosted.Press(PhysicalKey.Tab);
         hosted.Press(PhysicalKey.Tab);
         window.KeyTextInput("sales");
         hosted.Press(PhysicalKey.Tab);
