@@ -1,7 +1,10 @@
 using Avalonia.Automation;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using JobRadar.App.ViewModels;
 using JobRadar.App.Views;
 using JobRadar.Rating;
@@ -131,7 +134,7 @@ public sealed class DetailPaneTests : IAsyncLifetime
                 ("pay", "5 of 20 points", "salary 85,000 EUR a year"),
                 ("fresh", "9.8 of 10 points", "posted 30 hours ago"),
                 ("employer", "5 of 10 points", "company Example Co"),
-                ("perks", "0 of 10 points", "missing"),
+                ("perks", "0 of 10 points", "the posting doesn't say"),
                 ("extras", "0 of 10 points", "nothing found"),
             ],
             model.Detail?.Content?.Factors.Select(f => (f.Name, f.Points, f.Evidence)) ?? []);
@@ -149,8 +152,34 @@ public sealed class DetailPaneTests : IAsyncLifetime
 
         await Select(model, window, id);
 
-        Assert.Equal(["Knock-out no-agencies: company Staffing Inc"], model.Detail?.Content?.Knockouts ?? []);
+        Assert.Equal(["Left out: no-agencies (company Staffing Inc)"], model.Detail?.Content?.Knockouts ?? []);
         Assert.Equal(("Excluded by a knock-out", 1), (window.DetailVerdict.Text, window.KnockoutList.ItemCount));
+    }
+
+    [AvaloniaFact]
+    public async Task TheReasonComesFromTheRulesThatScoredThePosting()
+    {
+        var knockouts = new[]
+        {
+            new KnockoutResult("other-level", None with { Level = new("senior", 2) }),
+            new KnockoutResult("other-place", None with { Locations = ["Denver, CO"] }),
+        };
+        var id = await Seed.Add("Senior Widget Engineer", Seed.Now.AddHours(-1), 0, excluded: true,
+            explanation: ScoreExplanation.Encode(new ScoreResult(0, true, false, 60, knockouts, [], [])),
+            rules: """
+                { "schemaVersion": 1, "name": "Mine", "threshold": 60, "concepts": [], "knockouts": [
+                  { "type": "levelRange", "id": "other-level", "stepsAbove": 1, "stepsBelow": 0, "reason": "It's at another level" }],
+                  "factors": [{ "type": "age", "id": "fresh", "maxPoints": 100, "value": { "fn": "decay", "shape": "exp", "origin": 0, "offset": 0, "scale": 24, "decay": 0.5 }, "missing": { "policy": "neutral" } }] }
+                """);
+        var (model, window) = await Show();
+
+        await Select(model, window, id);
+
+        // The rules don't have the second one, so its id stands in for its reason.
+        Assert.Equal(["Left out: It's at another level (senior: 2 steps above your range)", "Left out: other-place (in Denver, CO)"], model.Detail?.Content?.Knockouts ?? []);
+        var lines = window.KnockoutList.GetVisualDescendants().OfType<TextBlock>().ToList();
+        Assert.Equal(model.Detail?.Content?.Knockouts ?? [], lines.Select(line => line.Text));
+        Assert.All(lines, line => Assert.True(line.Bounds.Width <= window.DetailPane.Viewport.Width && line.TextWrapping == TextWrapping.Wrap, "A long line wraps."));
     }
 
     [AvaloniaFact]

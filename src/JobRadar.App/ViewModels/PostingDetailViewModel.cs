@@ -84,42 +84,10 @@ public sealed record PostingDetailContent(
         var segments = result.Factors.Where(f => f.Points > 0).Select(f => new ScoreSegment(f.Id, f.Points, f.Points / 100 * BarWidth)).ToList();
         var barName = string.Join(", ", segments.Select(s => string.Create(Culture, $"{s.Factor} {s.Points:0.#} points")))
             + string.Create(Culture, $"; Curated at {page.Threshold:0.#}");
-        var factors = result.Factors.Select(f => new FactorLine(f.Id, string.Create(Culture, $"{f.Points:0.#} of {f.Max:0.#} points"), f.Missing ? "missing" : Words(f.Evidence))).ToList();
-        var knockouts = result.Knockouts.Select(k => $"Knock-out {k.Id}: {Words(k.Evidence)}").ToList();
+        var factors = result.Factors.Select(f => new FactorLine(f.Id, string.Create(Culture, $"{f.Points:0.#} of {f.Max:0.#} points"), EvidenceWords.For(f, detail.Fields.Fields.SalaryCurrency))).ToList();
+        var knockouts = result.Knockouts.Select(k => EvidenceWords.For(k, page.Reasons.GetValueOrDefault(k.Id))).ToList();
         var verdict = result.Excluded ? "Excluded by a knock-out" : result.Curated ? "Curated" : string.Create(Culture, $"{result.Gap:0.#} points below Curated");
         return new(item.Title, facts, line, true, segments, Math.Clamp(page.Threshold, 0, 100) / 100 * BarWidth, "Score bar: " + barName, factors, knockouts, verdict, original);
-    }
-
-    // What a factor or knock-out read, in words: whichever evidence it has.
-    private static string Words(Evidence evidence)
-    {
-        var parts = new List<string>();
-        if (evidence.Matches.Count > 0)
-        {
-            parts.Add("matched " + string.Join(", ", evidence.Matches.Select(m => $"{m.Term} ({m.Field.ToString().ToLowerInvariant()})").Distinct(StringComparer.Ordinal)));
-        }
-
-        if (evidence.Workplace is { } workplace)
-        {
-            parts.Add("work mode " + (workplace == "onsite" ? "on-site" : workplace));
-        }
-
-        if (evidence.AnnualSalary is { } salary)
-        {
-            parts.Add(string.Create(Culture, $"salary {salary:N0} {evidence.Currency} a year").Replace("  ", " ", StringComparison.Ordinal));
-        }
-
-        if (evidence.Hours is { } hours)
-        {
-            parts.Add(string.Create(Culture, $"posted {hours:N0} {(Math.Round(hours) == 1 ? "hour" : "hours")} ago"));
-        }
-
-        if (evidence.Company is { } company)
-        {
-            parts.Add("company " + company);
-        }
-
-        return parts.Count == 0 ? "nothing found" : string.Join("; ", parts);
     }
 }
 

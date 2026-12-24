@@ -13,8 +13,14 @@ namespace JobRadar.App.ViewModels;
 /// </summary>
 public sealed record PostingPage(IReadOnlyList<PostingListItem> Items, double Threshold, bool OnlyDismissed = false);
 
-/// <summary>A posting's details, null when it's no longer stored, and the active rule set's Curated threshold.</summary>
-public sealed record DetailPage(PostingDetail? Detail, double Threshold);
+/// <summary>
+/// A posting's details, null when it's no longer stored, and from the rules that scored it, the Curated threshold and each
+/// knock-out's reason by its id.
+/// </summary>
+public sealed record DetailPage(PostingDetail? Detail, double Threshold)
+{
+    public IReadOnlyDictionary<string, string> Reasons { get; init; } = new Dictionary<string, string>();
+}
 
 /// <summary>
 /// What the lists and the detail pane read and write. <see cref="Read"/> and <see cref="ReadDetail"/> touch the
@@ -26,7 +32,7 @@ public sealed record PostingData(Func<PostingView, bool, PostingPage> Read, Post
     {
         ArgumentNullException.ThrowIfNull(views);
         ArgumentNullException.ThrowIfNull(scores);
-        return new((view, dismissed) => ReadPage(views, scores, view, dismissed), postings, views, id => new(views.GetPostingDetail(id), Threshold(scores)));
+        return new((view, dismissed) => ReadPage(views, scores, view, dismissed), postings, views, id => ReadDetailPage(views, id));
     }
 
     private static PostingPage ReadPage(PostingViewStore views, ScoreStore scores, PostingView view, bool includeDismissed)
@@ -34,6 +40,19 @@ public sealed record PostingData(Func<PostingView, bool, PostingPage> Read, Post
         var items = views.ListPostings(view, includeDismissed);
         var onlyDismissed = items.Count == 0 && view == PostingView.All && !includeDismissed && views.ListPostings(view, includeDismissed: true).Count > 0;
         return new(items, Threshold(scores), onlyDismissed);
+    }
+
+    private static DetailPage ReadDetailPage(PostingViewStore views, long id)
+    {
+        var detail = views.GetPostingDetail(id);
+        if (detail?.Rules is not { } active)
+        {
+            return new(detail, 0);
+        }
+
+        var rules = RuleSet.Load(Encoding.UTF8.GetBytes(active.Document));
+        var reasons = (rules.Knockouts ?? []).OfType<Knockout>().ToDictionary(k => k.Id ?? "", k => k.Reason ?? "", StringComparer.Ordinal);
+        return new(detail, rules.Threshold ?? 0) { Reasons = reasons };
     }
 
     // The active rule set's threshold; it's required, so a loaded rule set always has one.
