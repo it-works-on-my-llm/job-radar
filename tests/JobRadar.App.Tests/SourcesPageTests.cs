@@ -122,7 +122,10 @@ public sealed class SourcesPageTests : IAsyncDisposable
         window.Tabs.SelectedItem = window.PostingsTab;
 
         window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control);
+        Assert.Same(window.ProfileTab, window.Tabs.SelectedItem);
+        window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control);
         Assert.Same(window.SourcesTab, window.Tabs.SelectedItem);
+        window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control | RawInputModifiers.Shift);
         window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control | RawInputModifiers.Shift);
         Assert.Same(window.PostingsTab, window.Tabs.SelectedItem);
         window.KeyPressQwerty(PhysicalKey.Tab, RawInputModifiers.Control | RawInputModifiers.Shift);

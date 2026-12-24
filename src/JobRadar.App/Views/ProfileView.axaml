@@ -1,0 +1,65 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:JobRadar.App.ViewModels"
+             x:Class="JobRadar.App.Views.ProfileView"
+             x:DataType="vm:ProfileViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBox.lines">
+      <Setter Property="AcceptsReturn" Value="True" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+      <Setter Property="Height" Value="96" />
+      <Setter Property="VerticalContentAlignment" Value="Top" />
+      <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Auto" />
+      <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+    </Style>
+    <Style Selector="TextBlock.field">
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.help">
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer x:Name="Scroller">
+    <StackPanel Spacing="16" Margin="0,0,12,0" MaxWidth="640" HorizontalAlignment="Left">
+      <StackPanel Spacing="4">
+        <TextBlock x:Name="Heading" Text="What are you looking for?" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Text="Everything here is optional. If a field is empty, anything is fine." TextWrapping="Wrap" />
+      </StackPanel>
+      <StackPanel Spacing="6">
+        <TextBlock Classes="field" Text="Job titles" />
+        <TextBlock x:Name="TitlesHelp" Classes="help"
+                   Text="One per line, as employers write them. Add every name the job goes by, such as Registered Nurse and Staff Nurse." />
+        <TextBox x:Name="TitlesBox" Classes="lines" Text="{Binding Titles}" IsReadOnly="{Binding IsSaving}"
+                 AutomationProperties.Name="Job titles" AutomationProperties.HelpText="{Binding #TitlesHelp.Text}" />
+      </StackPanel>
+      <StackPanel Spacing="6">
+        <TextBlock Classes="field" Text="Titles to avoid" />
+        <TextBlock x:Name="AvoidHelp" Classes="help" Text="Postings with these words in the title are left out." />
+        <TextBox x:Name="AvoidBox" Classes="lines" Text="{Binding AvoidTitles}" IsReadOnly="{Binding IsSaving}"
+                 PlaceholderText="One per line" AutomationProperties.Name="Titles to avoid" AutomationProperties.HelpText="{Binding #AvoidHelp.Text}" />
+      </StackPanel>
+      <StackPanel Spacing="6">
+        <TextBlock Classes="field" Text="Places" />
+        <TextBlock x:Name="PlacesHelp" Classes="help" Text="For hybrid and on-site jobs, such as Columbus, OH." />
+        <TextBox x:Name="PlacesBox" Classes="lines" Text="{Binding Places}" IsReadOnly="{Binding IsSaving}"
+                 PlaceholderText="One per line" AutomationProperties.Name="Places" AutomationProperties.HelpText="{Binding #PlacesHelp.Text}" />
+      </StackPanel>
+      <StackPanel Spacing="8">
+        <WrapPanel ItemSpacing="8" LineSpacing="8">
+          <Button x:Name="SaveButton" Content="Save" Command="{Binding SaveCommand}"
+                  AutomationProperties.Name="Save profile" AutomationProperties.HelpText="Saves what you're looking for and rescores every posting" />
+          <Button x:Name="DiscardButton" Content="Discard changes" Command="{Binding DiscardCommand}"
+                  AutomationProperties.HelpText="Shows your saved profile again" />
+        </WrapPanel>
+        <TextBlock x:Name="MessageText" Text="{Binding Message}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+        <ItemsControl x:Name="ProblemList" ItemsSource="{Binding Problems}" AutomationProperties.Name="Problems in the profile">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <SelectableTextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" AutomationProperties.LiveSetting="Polite" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

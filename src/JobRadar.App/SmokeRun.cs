@@ -12,7 +12,7 @@ namespace JobRadar.App;
 /// <summary>
 /// The --smoke mode: opens the main window, waits for it to render, checks that the instance lock
 /// refuses a second holder, waits for the app host to start in the temporary data folder with the
-/// starter rules active and for the empty All view to load, then shows the Sources tab and checks its empty message, and
+/// starter rules active and for the empty All view to load, then shows the Profile tab and checks that nothing is set, the Sources tab and checks its empty message, and
 /// the Settings tab and checks its starting values and the Credits tab and checks its version and credits, and exits with 0 on success.
 /// </summary>
 internal static class SmokeRun
@@ -92,6 +92,19 @@ internal static class SmokeRun
             return Fail($"the All view shows {window.PostingList.ItemCount} rows and '{window.EmptyText.Text}', expected none and '{ExpectedEmptyText}'");
         }
 
+        window.Tabs.SelectedItem = window.ProfileTab;
+        while (model.Profile is not { IsLoaded: true })
+        {
+            await Task.Delay(50);
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
+        var profile = window.ProfilePage;
+        if (!profile.TitlesBox.IsEffectivelyVisible || profile.TitlesBox.Text is { Length: > 0 } || profile.PlacesBox.Text is { Length: > 0 })
+        {
+            return Fail($"the Profile tab shows the titles '{profile.TitlesBox.Text}' and places '{profile.PlacesBox.Text}', expected nothing set");
+        }
+
         window.Tabs.SelectedItem = window.SourcesTab;
         while (model.Sources is not { IsLoaded: true })
         {
@@ -134,7 +147,7 @@ internal static class SmokeRun
         }
 
         Console.WriteLine(
-            $"PASS: instance lock held, started with the starter rules active, All view empty with '{ExpectedEmptyText}', Sources empty with '{SourcesViewModel.EmptyText}', " +
+            $"PASS: instance lock held, started with the starter rules active, All view empty with '{ExpectedEmptyText}', Profile with nothing set, Sources empty with '{SourcesViewModel.EmptyText}', " +
             "Settings with 7 days, threshold 60 and the starter rules, " +
             $"Credits with '{version.Text}' and {credits.ItemCount} board systems");
         return 0;

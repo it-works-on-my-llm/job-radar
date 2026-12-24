@@ -66,6 +66,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     public partial SourcesViewModel? Sources { get; private set; }
 
+    /// <summary>The Profile page, null until the data is open.</summary>
+    [ObservableProperty]
+    public partial ProfileViewModel? Profile { get; private set; }
+
     /// <summary>The Settings page, null until the data is open.</summary>
     [ObservableProperty]
     public partial SettingsViewModel? Settings { get; private set; }
@@ -108,8 +112,8 @@ public sealed partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    /// <summary>Shows the stored postings once the data is open, starting with All, and the boards and settings when given.</summary>
-    public Task ShowAsync(PostingData data, SourcesData? sources = null, SettingsData? settings = null)
+    /// <summary>Shows the stored postings once the data is open, starting with All, and the boards, settings and profile when given.</summary>
+    public Task ShowAsync(PostingData data, SourcesData? sources = null, SettingsData? settings = null, ProfileData? profile = null)
     {
         ArgumentNullException.ThrowIfNull(data);
         (_all, _curated) = (new(PostingView.All, data, _time), new(PostingView.Curated, data, _time));
@@ -136,6 +140,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
             Settings.WriteFailed += OnWriteFailed;
             Settings.WriteSucceeded += OnWriteSucceeded;
             loading.Add(Settings.LoadAsync());
+        }
+
+        if (profile is not null)
+        {
+            Profile = new(profile);
+            Profile.WriteFailed += OnWriteFailed;
+            Profile.WriteSucceeded += OnWriteSucceeded;
+            loading.Add(Profile.LoadAsync());
         }
 
         return Task.WhenAll(loading);
