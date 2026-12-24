@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using Avalonia.Controls;
-using Avalonia.Input;
 using Avalonia.Threading;
 using JobRadar.App.ViewModels;
 
@@ -12,10 +11,14 @@ namespace JobRadar.App.Views;
 /// </summary>
 public sealed partial class SettingsView : UserControl
 {
+    private readonly SaveFocus _focus;
     private SettingsViewModel? _model;
-    private IInputElement? _focused;
 
-    public SettingsView() => InitializeComponent();
+    public SettingsView()
+    {
+        InitializeComponent();
+        _focus = new(this);
+    }
 
     protected override void OnDataContextChanged(EventArgs e)
     {
@@ -41,26 +44,9 @@ public sealed partial class SettingsView : UserControl
             Dispatcher.UIThread.Post(() => ProblemList.BringIntoView(), DispatcherPriority.Background);
         }
 
-        if (e.PropertyName != nameof(SettingsViewModel.IsSaving) || _model is not { } model)
+        if (e.PropertyName == nameof(SettingsViewModel.IsSaving) && _model is { } model)
         {
-            return;
-        }
-
-        if (model.IsSaving)
-        {
-            _focused = IsKeyboardFocusWithin ? TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() : null;
-        }
-        else if (_focused is { } focused)
-        {
-            _focused = null;
-            Dispatcher.UIThread.Post(() =>
-            {
-                // Focus that has gone somewhere else meanwhile stays there.
-                if (TopLevel.GetTopLevel(this)?.FocusManager is { } manager && manager.GetFocusedElement() is null)
-                {
-                    focused.Focus(NavigationMethod.Tab);
-                }
-            });
+            _focus.SavingChanged(model.IsSaving);
         }
     }
 }
