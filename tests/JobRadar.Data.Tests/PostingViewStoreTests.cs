@@ -105,6 +105,25 @@ public sealed class PostingViewStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheCountsAreOfWhatTheListsShow()
+    {
+        Assert.Equal((0, 0), _views.CountPostings());
+        var (curated, uncurated, dismissed) = (await Add("1", _t0), await Add("2", _t0), await Add("3", _t0));
+        await Add("4", _t0);
+        Assert.Equal((0, 4), _views.CountPostings());
+
+        await _scores.SaveScoresAsync(await ActiveVersion(), [Score(curated, 80), Score(uncurated, 20, curated: false), Score(dismissed, 90)], Ct);
+        await _postings.SetDismissedAsync(SeenKey(dismissed), true, Ct);
+
+        Assert.Equal((1, 3), _views.CountPostings());
+        Assert.Equal((1, 3), (_views.ListPostings(PostingView.Curated).Count, _views.ListPostings(PostingView.All).Count));
+
+        // Another rule set's scores don't count.
+        await ActiveVersion();
+        Assert.Equal((0, 3), _views.CountPostings());
+    }
+
+    [Fact]
     public async Task CuratedHasOnlyCuratedUndismissedScoredPostingsBestFirst()
     {
         var (good, best, uncurated, dismissed, unscored) =

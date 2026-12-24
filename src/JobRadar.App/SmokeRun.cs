@@ -100,9 +100,9 @@ internal static class SmokeRun
 
         await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Render);
         var profile = window.ProfilePage;
-        if (!profile.TitlesBox.IsEffectivelyVisible || profile.TitlesBox.Text is { Length: > 0 } || profile.PlacesBox.Text is { Length: > 0 })
+        if (!profile.TitlesBox.IsEffectivelyVisible || profile.TitlesBox.Text is { Length: > 0 } || profile.FromChoice.SelectedIndex != 0 || profile.FromChoice.ItemCount != ProfileForm.LevelNames.Count)
         {
-            return Fail($"the Profile tab shows the titles '{profile.TitlesBox.Text}' and places '{profile.PlacesBox.Text}', expected nothing set");
+            return Fail($"the Profile tab shows the titles '{profile.TitlesBox.Text}' and level {profile.FromChoice.SelectedIndex} of {profile.FromChoice.ItemCount}, expected nothing set");
         }
 
         window.Tabs.SelectedItem = window.SourcesTab;

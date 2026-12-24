@@ -55,6 +55,16 @@ public sealed class PostingViewStore(WriterService writer, DatabaseReader reader
         return reader.Read(c => Items(c, curated, includeDismissed && !curated, postingId: null));
     }
 
+    /// <summary>How many postings Curated and All list, without the dismissed ones.</summary>
+    public (int Curated, int All) CountPostings() => reader.Read(c => Db.Query(c, $"""
+        SELECT coalesce(sum(ps.curated), 0), count(*)
+        FROM posting p
+        LEFT JOIN seen s ON s.key = p.seen_key
+        LEFT JOIN rule_set_version v ON v.active = 1
+        LEFT JOIN posting_score ps ON ps.posting_id = p.id AND ps.rule_set_version = v.version
+        WHERE coalesce(s.dismissed, 0) = 0;
+        """, r => (r.GetInt32(0), r.GetInt32(1))).Single());
+
     /// <summary>One posting with its listing, source, description, fields and score, or null when there's no such posting.</summary>
     public PostingDetail? GetPostingDetail(long id) =>
         reader.Read(c =>

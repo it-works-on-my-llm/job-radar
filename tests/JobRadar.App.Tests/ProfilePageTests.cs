@@ -1,3 +1,4 @@
+using System.Globalization;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -14,7 +15,7 @@ using JobRadar.Rating;
 namespace JobRadar.App.Tests;
 
 [Collection(typeof(KeyboardFocusTests))]
-public sealed class ProfilePageTests
+public sealed class ProfilePageTests : IDisposable
 {
     // Every posting scores 100 unless the profile excludes its title.
     private const string Rules = """
@@ -23,7 +24,13 @@ public sealed class ProfilePageTests
           "factors": [{ "type": "titleMatch", "id": "fit", "maxPoints": 100, "value": { "fn": "table", "values": { "none": 0 }, "default": 1 }, "missing": { "policy": "neutral" } }] }
         """;
 
+    private readonly CultureInfo _culture = CultureInfo.CurrentCulture;
+
+    public ProfilePageTests() => CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => CultureInfo.CurrentCulture = _culture;
 
     [AvaloniaFact]
     public async Task AnEmptyProfileShowsEmptyFieldsWithNamesAndHelpInOrder()
@@ -32,9 +39,15 @@ public sealed class ProfilePageTests
         var page = hosted.Window.ProfilePage;
 
         Assert.Equal((1, "Profile"), (hosted.Window.Tabs.SelectedIndex, hosted.Window.ProfileTab.Header));
-        Assert.Equal(("", "", ""), (page.TitlesBox.Text, page.AvoidBox.Text, page.PlacesBox.Text));
+        Assert.Equal(("", "", "", "", "USD"), (page.TitlesBox.Text, page.AvoidBox.Text, page.PlacesBox.Text, page.AmountBox.Text, page.CurrencyBox.Text));
+        Assert.Equal((0, 0, 0, "Any", 9), (page.FromChoice.SelectedIndex, page.ToChoice.SelectedIndex, page.PeriodChoice.SelectedIndex, page.FromChoice.SelectedItem, page.ToChoice.ItemCount));
+        Assert.Equal((false, false, false), (page.RemoteBox.IsChecked, page.HybridBox.IsChecked, page.OnSiteBox.IsChecked));
 
-        Control[] order = [page.TitlesBox, page.AvoidBox, page.PlacesBox, page.SaveButton, page.DiscardButton];
+        Control[] order =
+        [
+            page.TitlesBox, page.AvoidBox, page.FromChoice, page.ToChoice, page.RemoteBox, page.HybridBox, page.OnSiteBox, page.PlacesBox, page.AmountBox,
+            page.CurrencyBox, page.PeriodChoice, page.SaveButton, page.DiscardButton,
+        ];
         page.TitlesBox.Focus();
         foreach (var control in order)
         {
@@ -60,30 +73,53 @@ public sealed class ProfilePageTests
         hosted.Press(PhysicalKey.Tab);
         window.KeyTextInput("sales");
         hosted.Press(PhysicalKey.Tab);
+        hosted.Press(PhysicalKey.ArrowDown);
+        hosted.Press(PhysicalKey.ArrowDown);
+        hosted.Press(PhysicalKey.Tab);
+        hosted.Press(PhysicalKey.ArrowDown);
+        hosted.Press(PhysicalKey.ArrowDown);
+        hosted.Press(PhysicalKey.ArrowDown);
+        hosted.Press(PhysicalKey.ArrowDown);
+        hosted.Press(PhysicalKey.Tab);
+        hosted.Press(PhysicalKey.Space);
+        hosted.Press(PhysicalKey.Tab);
+        hosted.Press(PhysicalKey.Tab);
+        hosted.Press(PhysicalKey.Space);
+        hosted.Press(PhysicalKey.Tab);
         window.KeyTextInput("Columbus, OH");
+        hosted.Press(PhysicalKey.Tab);
+        window.KeyTextInput("60,000");
+        hosted.Press(PhysicalKey.Tab);
+        page.CurrencyBox.SelectAll();
+        window.KeyTextInput("cad");
+        hosted.Press(PhysicalKey.Tab);
+        hosted.Press(PhysicalKey.ArrowDown);
         hosted.Press(PhysicalKey.Tab);
         Assert.True(page.SaveButton.IsFocused);
         hosted.Press(PhysicalKey.Space);
-        await HostedWindow.Until(() => page.MessageText.Text == "Saved. Every posting was rescored." && page.SaveButton.IsFocused);
+        await HostedWindow.Until(() => page.MessageText.Text == "Saved. 2 of 2 postings are Curated." && page.SaveButton.IsFocused);
 
-        var expected = new ProfileDocument(1, ["Widget Engineer", "Gadget Engineer"], ["sales"], Places: ["Columbus, OH"]);
+        var expected = new ProfileDocument(
+            1, ["Widget Engineer", "Gadget Engineer"], ["sales"], new("junior", "senior"), ["remote", "onsite"], ["Columbus, OH"], new(60000, "CAD", "month"));
         Assert.Equal(Profile.Encode(expected), hosted.Host.Settings?.Get(SettingStore.ProfileKey));
 
         // A page opened later shows the same.
         var again = new ProfileViewModel(ProfileData.From(hosted.Host));
         await again.LoadAsync();
-        Assert.Equal(($"Widget Engineer{Environment.NewLine}Gadget Engineer", "sales", "Columbus, OH"), (again.Titles, again.AvoidTitles, again.Places));
+        Assert.Equal((page.TitlesBox.Text, "sales", 2, 4), (again.Titles, again.AvoidTitles, again.LevelFrom, again.LevelTo));
+        Assert.Equal((true, false, true, "Columbus, OH"), (again.Remote, again.Hybrid, again.OnSite, again.Places));
+        Assert.Equal(("60,000", "CAD", 1, page.TitlesBox.Text), (again.PayAmount, again.PayCurrency, again.PayPeriod, $"Widget Engineer{Environment.NewLine}Gadget Engineer"));
     }
 
     [AvaloniaFact]
-    public async Task SavingRescoresAndSavingTheSameAgainChangesNothing()
+    public async Task SavingSaysHowManyPostingsAreCuratedNow()
     {
         await using var hosted = await Show(1, 2);
         var model = Model(hosted);
 
         model.Titles = "Baker";
         await model.SaveCommand.ExecuteAsync(null);
-        Assert.Equal("Saved. Every posting was rescored.", model.Message);
+        Assert.Equal("Saved. 0 of 2 postings are Curated. Try more titles or fewer limits.", model.Message);
         await HostedWindow.Until(() => hosted.Model.Current?.Rows.All(row => row.Excluded) == true);
 
         // An edit takes the result away, and saving the same again changes nothing.
@@ -91,6 +127,23 @@ public sealed class ProfilePageTests
         Assert.Equal("", model.Message);
         await model.SaveCommand.ExecuteAsync(null);
         Assert.Equal("Nothing changed.", model.Message);
+
+        await (hosted.Host.Postings?.SetDismissedAsync(HostedWindow.Posting(2, default).SeenKey, true, Ct) ?? Task.CompletedTask);
+        model.Titles = "Widget Engineer";
+        await model.SaveCommand.ExecuteAsync(null);
+        Assert.Equal("Saved. 1 of 1 posting is Curated.", model.Message);
+    }
+
+    [AvaloniaFact]
+    public async Task WithoutPostingsThereIsNothingToCount()
+    {
+        await using var hosted = await Show();
+        var model = Model(hosted);
+        model.Remote = true;
+
+        await model.SaveCommand.ExecuteAsync(null);
+
+        Assert.Equal("Saved. There are no postings to score yet.", model.Message);
     }
 
     [AvaloniaFact]
@@ -99,17 +152,17 @@ public sealed class ProfilePageTests
         await using var hosted = await Show(1);
         var page = hosted.Window.ProfilePage;
         const string Typed = "Nurse\n\nnurse";
-        (page.TitlesBox.Text, page.PlacesBox.Text) = (Typed, "Anywhere");
+        (page.TitlesBox.Text, page.AmountBox.Text) = (Typed, "lots");
 
-        page.SaveButton.Focus();
-        hosted.Press(PhysicalKey.Space);
+        page.AmountBox.Focus();
+        hosted.Press(PhysicalKey.Enter);
         await HostedWindow.Until(() => page.MessageText.Text == "Not saved. Fix these 2 problems:");
         Assert.Equal(
-            ["Job titles, line 3: \"nurse\" is listed twice.", "Places, line 1: doesn't name a place."],
+            ["Job titles, line 3: \"nurse\" is listed twice.", "Least pay: enter a number above 0, such as 60,000, or leave it empty."],
             page.ProblemList.GetVisualDescendants().OfType<SelectableTextBlock>().Select(t => t.Text));
-        Assert.Equal((Typed, "Anywhere", null), (page.TitlesBox.Text, page.PlacesBox.Text, hosted.Host.Settings?.Get(SettingStore.ProfileKey)));
+        Assert.Equal((Typed, "lots", null), (page.TitlesBox.Text, page.AmountBox.Text, hosted.Host.Settings?.Get(SettingStore.ProfileKey)));
 
-        page.PlacesBox.Text = "";
+        page.AmountBox.Text = "";
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(("", 2), (page.MessageText.Text, page.ProblemList.ItemCount));
         page.SaveButton.Command?.Execute(null);
@@ -140,7 +193,7 @@ public sealed class ProfilePageTests
         Assert.Equal("Widget Engineer", page.TitlesBox.Text);
         fail = false;
         page.SaveButton.Command?.Execute(null);
-        await HostedWindow.Until(() => window.StatusText.Text == "Ready" && page.MessageText.Text == "Saved. Every posting was rescored.");
+        await HostedWindow.Until(() => window.StatusText.Text == "Ready" && page.MessageText.Text == "Saved. 1 of 1 posting is Curated.");
     }
 
     [AvaloniaFact]
@@ -164,7 +217,7 @@ public sealed class ProfilePageTests
         model.SaveCommand.Execute(null);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(("Saving and rescoring...", false, false), (page.MessageText.Text, page.SaveButton.IsEffectivelyEnabled, page.DiscardButton.IsEffectivelyEnabled));
-        Assert.Equal((true, true, true), (page.TitlesBox.IsReadOnly, page.AvoidBox.IsReadOnly, page.PlacesBox.IsReadOnly));
+        Assert.Equal((true, false, false, false), (page.TitlesBox.IsReadOnly, page.FromChoice.IsEffectivelyEnabled, page.RemoteBox.IsEffectivelyEnabled, page.PeriodChoice.IsEffectivelyEnabled));
 
         gate.SetResult();
         await saving;
@@ -179,6 +232,21 @@ public sealed class ProfilePageTests
         Assert.Equal(("Couldn't load your profile.", false), (hosted.Window.ProfilePage.MessageText.Text, Model(hosted).SaveCommand.CanExecute(null)));
     }
 
+    [AvaloniaFact]
+    public async Task AmountsAreShownAndReadWithCommaDecimals()
+    {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+        await using var hosted = await Show();
+        var page = hosted.Window.ProfilePage;
+        Assert.Equal("EUR", page.CurrencyBox.Text);
+        page.AmountBox.Focus();
+        hosted.Window.KeyTextInput("1.021,50");
+        hosted.Press(PhysicalKey.Enter);
+        await HostedWindow.Until(() => page.MessageText.Text?.StartsWith("Saved.", StringComparison.Ordinal) == true);
+
+        Assert.Equal((1021.5m, "1.021,5"), (hosted.Host.CurrentProfile.Pay?.Minimum, page.AmountBox.Text));
+    }
+
     [AvaloniaTheory]
     [InlineData(900, 600)]
     // The same window at 200% scaling.
@@ -191,7 +259,7 @@ public sealed class ProfilePageTests
         Dispatcher.UIThread.RunJobs();
 
         Assert.True(page.Scroller.Extent.Width <= page.Scroller.Viewport.Width, "Nothing is cut off at the side.");
-        foreach (var control in new Control[] { page.TitlesBox, page.PlacesBox, page.DiscardButton })
+        foreach (var control in new Control[] { page.TitlesBox, page.ToChoice, page.OnSiteBox, page.PlacesBox, page.PeriodChoice, page.DiscardButton })
         {
             control.Focus();
             control.BringIntoView();
