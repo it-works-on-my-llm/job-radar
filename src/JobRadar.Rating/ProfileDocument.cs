@@ -89,6 +89,15 @@ public static class Profile
             }
         }
 
+        for (var i = 0; i < (document.Places?.Count ?? 0); i++)
+        {
+            // "Anywhere" fits no location, so it would exclude every on-site posting.
+            if (document.Places?[i] is { } place && WordsOf(place).Count > 0 && !Place.Wanted(place).NamesAnything)
+            {
+                Add($"/places/{i}", "doesn't name a place.");
+            }
+        }
+
         if (document.Levels is { } levels)
         {
             CheckName("/levels/from", levels.From, Levels, Add);
