@@ -24,7 +24,8 @@
       }
     }
   ],
-  "shortNames": { "nyc": "New York", "us": "United States", "usa": "United States", "uk": "United Kingdom" },
+  "shortNames": { "nyc": "New York", "la": "Los Angeles", "sf": "San Francisco", "us": "United States", "usa": "United States", "uk": "United Kingdom" },
+  "cities": ["Los Angeles", "San Francisco"],
   "countries": [
     "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Antigua and Barbuda", "Argentina", "Armenia", "Australia", "Austria", "Azerbaijan",
     "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium", "Belize", "Benin", "Bhutan", "Bolivia", "Bosnia and Herzegovina", "Botswana", "Brazil", "Brunei", "Bulgaria", "Burkina Faso", "Burundi",
@@ -42,6 +43,8 @@
   ],
   "notPlaces": [
     "worldwide", "anywhere", "global", "multiple locations", "various locations", "flexible", "remote", "hybrid", "on-site", "in office",
+    "office", "main office", "head office", "corporate office", "headquarters", "hq",
     "emea", "apac", "latam", "europe", "north america"
-  ]
+  ],
+  "areaWords": ["greater", "metro", "metropolitan", "area", "bay area", "downtown"]
 }
