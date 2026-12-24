@@ -6,6 +6,7 @@ namespace JobRadar.Rating;
 /// <summary>
 /// A <see cref="ScoreResult"/> as stored in posting_score.explanation: UTF-8 JSON, {"format": 1, ...} followed by
 /// the result's members in camelCase, with fields named as in rule sets ("title", "description").
+/// Members added since, those about a profile, are left out when empty, so explanations stored before them read the same.
 /// </summary>
 public static class ScoreExplanation
 {
@@ -52,6 +53,6 @@ public static class ScoreExplanation
     }
 }
 
-[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, Converters = [typeof(TextFieldNames)])]
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, Converters = [typeof(TextFieldNames), typeof(TitleFitNames)])]
 [JsonSerializable(typeof(ScoreResult))]
 internal sealed partial class ScoreExplanationJsonContext : JsonSerializerContext;

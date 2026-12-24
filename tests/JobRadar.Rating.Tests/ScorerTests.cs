@@ -156,10 +156,10 @@ public sealed class ScorerTests
         var input = _full with { Company = "Example Corp." };
 
         // Compared member by member, lists included: records compare lists by reference.
-        Assert.Equivalent(Scorer.Score(plan, input, _asOf), Scorer.Score(plan, input, _asOf), strict: true);
+        Assert.Equivalent(Scorer.Score(plan, CompiledProfile.Empty, input, _asOf), Scorer.Score(plan, CompiledProfile.Empty, input, _asOf), strict: true);
     }
 
-    private static ScoreResult Score(RuleSetDocument rules, ScoringInput input) => Scorer.Score(ScoringPlan.Compile(rules), input, _asOf);
+    private static ScoreResult Score(RuleSetDocument rules, ScoringInput input) => Scorer.Score(ScoringPlan.Compile(rules), CompiledProfile.Empty, input, _asOf);
 
     private static MissingPolicy Missing(MissingMode mode) => new(mode, null);
 

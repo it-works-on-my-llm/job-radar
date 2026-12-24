@@ -10,7 +10,7 @@ public sealed class ScoreExplanationTests
     {
         // Knocked out by company and concept, so knock-outs, matches and every factor's evidence are all present.
         var input = ScorerTests.FullPosting with { Company = "Example Corp.", Description = "We build blockchain backend services." };
-        var result = Scorer.Score(ScoringPlan.Compile(ScorerTests.Rules()), input, ScorerTests.AsOf);
+        var result = Scorer.Score(ScoringPlan.Compile(ScorerTests.Rules()), CompiledProfile.Empty, input, ScorerTests.AsOf);
 
         var stored = ScoreExplanation.Encode(result);
 
@@ -32,7 +32,7 @@ public sealed class ScoreExplanationTests
     public void StaticPointsLeaveOutAge()
     {
         // 30 + 12 + 10 + 7.5 + 5 = 64.5, less fresh's 7.5.
-        var result = Scorer.Score(ScoringPlan.Compile(ScorerTests.Rules()), ScorerTests.FullPosting, ScorerTests.AsOf);
+        var result = Scorer.Score(ScoringPlan.Compile(ScorerTests.Rules()), CompiledProfile.Empty, ScorerTests.FullPosting, ScorerTests.AsOf);
         Assert.Equal(57, ScoreExplanation.StaticPoints(result));
     }
 }

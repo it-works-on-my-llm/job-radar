@@ -36,7 +36,7 @@ public sealed class IngestScorer(Action<string>? onSkipped = null)
         {
             try
             {
-                var result = Scorer.Score(cached.Plan, Input(posting), asOf);
+                var result = Scorer.Score(cached.Plan, CompiledProfile.Empty, Input(posting), asOf);
                 scores.Add(new(posting.PostingId, result.Score, result.Curated, result.Excluded, ScoreExplanation.StaticPoints(result), asOf, ScoreExplanation.Encode(result)));
             }
 #pragma warning disable CA1031 // One posting's failure must not lose the batch; it's reported and left unscored.

@@ -1,4 +1,6 @@
+using System.Text.Json.Serialization;
 using JobRadar.Extraction.Structured;
+using JobRadar.Extraction.Titles;
 
 namespace JobRadar.Rating;
 
@@ -15,13 +17,24 @@ public sealed record ScoringInput(
     long? SalaryMax,
     string? SalaryCurrency,
     string? SalaryPeriod,
-    DateTimeOffset? EffectiveAt);
+    DateTimeOffset? EffectiveAt)
+{
+    /// <summary>The posting's locations as it gives them; empty when it gives none.</summary>
+    public IReadOnlyList<string> Locations { get; init; } = [];
+}
 
 /// <summary>
 /// What a factor or knock-out read from the posting: concept matches, the work mode, the yearly salary and its
-/// currency, the hours since posting or the company. Fields it didn't read are empty.
+/// currency, the hours since posting or the company. Compared with a profile: how the title fits a wanted one, the
+/// phrase to avoid it has, the level, and the locations outside the wanted places. Fields it didn't read are empty, and
+/// those of the profile are then left out of a stored explanation.
 /// </summary>
-public sealed record Evidence(IReadOnlyList<ConceptMatch> Matches, string? Workplace, double? AnnualSalary, string? Currency, double? Hours, string? Company)
+public sealed record Evidence(
+    IReadOnlyList<ConceptMatch> Matches, string? Workplace, double? AnnualSalary, string? Currency, double? Hours, string? Company,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] TitleMatch? Title = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Avoided = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] LevelEvidence? Level = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? Locations = null)
 {
     public static Evidence None { get; } = new([], null, null, null, null, null);
 }
@@ -40,17 +53,19 @@ public sealed record KnockoutResult(string Id, Evidence Evidence);
 public sealed record ScoreResult(
     double Score, bool Excluded, bool Curated, double Gap, IReadOnlyList<KnockoutResult> Knockouts, IReadOnlyList<FactorResult> Factors, IReadOnlyList<string> Reasons);
 
-/// <summary>Scores postings against a compiled rule set: pure, so the same plan, input and time give the same result.</summary>
+/// <summary>Scores postings against a compiled rule set and profile: pure, so the same plan, profile, input and time give the same result.</summary>
 public static class Scorer
 {
     private const double NeutralSalary = 0.4;
     private const double Neutral = 0.5;
     private const int MaxReasons = 4;
 
-    public static ScoreResult Score(ScoringPlan plan, ScoringInput input, DateTimeOffset asOf)
+    public static ScoreResult Score(ScoringPlan plan, CompiledProfile profile, ScoringInput input, DateTimeOffset asOf)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        ArgumentNullException.ThrowIfNull(profile);
         ArgumentNullException.ThrowIfNull(input);
+        var compared = profile.Compare(input);
         var matches = plan.Matcher.Match(input.Title, TextField.Title).Concat(plan.Matcher.Match(input.Description, TextField.Description)).ToList();
         var company = input.Company is { } name ? ScoringPlan.CompanyKey(name) : null;
 
@@ -62,6 +77,12 @@ public static class Scorer
                 CompanyListKnockout when company is not null && knockout.Companies.Contains(company) => Evidence.None with { Company = input.Company },
                 TextConceptKnockout text when matches.Where(m => m.ConceptId == text.Concept && (text.Fields ?? []).Contains(m.Field)).ToList() is [_, ..] found =>
                     Evidence.None with { Matches = found },
+                TitleMatchKnockout least when compared.Title is { } title && title.Fit < least.AtLeast => Evidence.None with { Title = title },
+                AvoidTitlesKnockout when compared.Avoided is { } phrase => Evidence.None with { Avoided = phrase },
+                LevelRangeKnockout range when compared.Level is { } level && (level.StepsOutside > range.StepsAbove || -level.StepsOutside > range.StepsBelow) =>
+                    Evidence.None with { Level = level },
+                WorkModesKnockout when compared.WorkMode == "other" => Evidence.None with { Workplace = input.Workplace },
+                PlacesKnockout when compared.ElsewhereIn is { } locations => Evidence.None with { Locations = locations },
                 _ => null,
             };
             if (evidence is not null)
