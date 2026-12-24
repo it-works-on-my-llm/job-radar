@@ -19,7 +19,7 @@ public sealed class UsingGuideTests
         var rules = RuleSet.Load(Encoding.UTF8.GetBytes(starter.Replace(Before, example, StringComparison.Ordinal)));
 
         ScoreResult Score(string company) =>
-            Scorer.Score(ScoringPlan.Compile(rules), new("Engineer", "", company, "remote", null, null, null, null, null), DateTimeOffset.UnixEpoch);
+            Scorer.Score(ScoringPlan.Compile(rules), CompiledProfile.Empty, new("Engineer", "", company, "remote", null, null, null, null, null), DateTimeOffset.UnixEpoch);
         Assert.True(Score("Example Co").Excluded);
         Assert.False(Score("Sample Labs").Excluded);
     }

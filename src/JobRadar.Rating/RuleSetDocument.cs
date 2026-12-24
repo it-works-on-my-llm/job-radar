@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using JobRadar.Extraction.Titles;
 
 namespace JobRadar.Rating;
 
@@ -26,6 +27,11 @@ public enum TextField
 [JsonPolymorphic(TypeDiscriminatorPropertyName = "type")]
 [JsonDerivedType(typeof(CompanyListKnockout), "companyList")]
 [JsonDerivedType(typeof(TextConceptKnockout), "textConcept")]
+[JsonDerivedType(typeof(TitleMatchKnockout), "titleMatch")]
+[JsonDerivedType(typeof(AvoidTitlesKnockout), "avoidTitles")]
+[JsonDerivedType(typeof(LevelRangeKnockout), "levelRange")]
+[JsonDerivedType(typeof(WorkModesKnockout), "workModes")]
+[JsonDerivedType(typeof(PlacesKnockout), "places")]
 public abstract record Knockout(string? Id, string? Reason);
 
 /// <summary>Excludes postings from the listed companies.</summary>
@@ -33,6 +39,24 @@ public sealed record CompanyListKnockout(string? Id, IReadOnlyList<string>? Comp
 
 /// <summary>Excludes postings whose listed fields mention the concept.</summary>
 public sealed record TextConceptKnockout(string? Id, string? Concept, IReadOnlyList<TextField>? Fields, string? Reason) : Knockout(Id, Reason);
+
+// The knock-outs below compare the posting with the profile. Each is off when its profile field isn't set, and none
+// excludes a posting for a detail it doesn't give.
+
+/// <summary>Excludes postings whose title doesn't fit a wanted title at least this well.</summary>
+public sealed record TitleMatchKnockout(string? Id, TitleFit? AtLeast, string? Reason) : Knockout(Id, Reason);
+
+/// <summary>Excludes postings whose title has one of the phrases to avoid, whatever the plurals, hyphens or abbreviations.</summary>
+public sealed record AvoidTitlesKnockout(string? Id, string? Reason) : Knockout(Id, Reason);
+
+/// <summary>Excludes postings whose level is more than this many steps above or below the wanted range.</summary>
+public sealed record LevelRangeKnockout(string? Id, int? StepsAbove, int? StepsBelow, string? Reason) : Knockout(Id, Reason);
+
+/// <summary>Excludes postings whose work mode isn't one of the wanted ones.</summary>
+public sealed record WorkModesKnockout(string? Id, string? Reason) : Knockout(Id, Reason);
+
+/// <summary>Excludes on-site and hybrid postings whose locations are all outside the wanted places.</summary>
+public sealed record PlacesKnockout(string? Id, string? Reason) : Knockout(Id, Reason);
 
 public enum MissingMode
 {
@@ -115,6 +139,8 @@ public sealed record BooleanFunction : ValueFunction;
 
 internal sealed class TextFieldNames() : JsonStringEnumConverter<TextField>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
 
+internal sealed class TitleFitNames() : JsonStringEnumConverter<TitleFit>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
+
 internal sealed class MissingModeNames() : JsonStringEnumConverter<MissingMode>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
 
 internal sealed class SalaryBoundNames() : JsonStringEnumConverter<SalaryBound>(JsonNamingPolicy.CamelCase, allowIntegerValues: false);
@@ -126,6 +152,6 @@ internal sealed class DecayShapeNames() : JsonStringEnumConverter<DecayShape>(Js
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     ReadCommentHandling = JsonCommentHandling.Disallow,
     AllowOutOfOrderMetadataProperties = true,
-    Converters = [typeof(TextFieldNames), typeof(MissingModeNames), typeof(SalaryBoundNames), typeof(DecayShapeNames)])]
+    Converters = [typeof(TextFieldNames), typeof(TitleFitNames), typeof(MissingModeNames), typeof(SalaryBoundNames), typeof(DecayShapeNames)])]
 [JsonSerializable(typeof(RuleSetDocument))]
 internal sealed partial class RuleSetJsonContext : JsonSerializerContext;

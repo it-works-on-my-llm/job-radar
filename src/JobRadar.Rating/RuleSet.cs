@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 using JobRadar.Extraction.Text;
+using JobRadar.Extraction.Titles;
 
 namespace JobRadar.Rating;
 
@@ -217,6 +218,15 @@ public static class RuleSet
                         Add($"{at}/fields", "must list title, description or both, each once.");
                     }
                 }
+                else if (knockout is TitleMatchKnockout { AtLeast: not (TitleFit.Partial or TitleFit.Strong) })
+                {
+                    Add($"{at}/atLeast", "must be partial or strong.");
+                }
+                else if (knockout is LevelRangeKnockout range)
+                {
+                    CheckSteps($"{at}/stepsAbove", range.StepsAbove, Add);
+                    CheckSteps($"{at}/stepsBelow", range.StepsBelow, Add);
+                }
             }
         }
 
@@ -321,6 +331,14 @@ public static class RuleSet
     }
 
     internal static bool IsCurrency(string? code) => code is { Length: 3 } && code.All(char.IsAsciiLetterUpper);
+
+    private static void CheckSteps(string at, int? steps, Action<string, string> add)
+    {
+        if (steps is not >= 0 || steps >= Profile.Levels.Count)
+        {
+            add(at, $"must be from 0 to {Profile.Levels.Count - 1}.");
+        }
+    }
 
     private static void CheckCompanies(string at, IReadOnlyList<string>? companies, Action<string, string> add)
     {
@@ -527,7 +545,7 @@ public static class RuleSet
         return errors;
     }
 
-    /// <summary>A factor's type as the document spells it: textConcepts, workMode, salary, age or companyList.</summary>
+    /// <summary>A factor's type as the document spells it, such as textConcepts or titleMatch.</summary>
     internal static string FactorType(Factor factor) => Discriminator(RuleSetJsonContext.Default.Factor, factor.GetType());
 
     // Every type passed here is a derived type registered with [JsonDerivedType] and a string discriminator.

@@ -79,6 +79,13 @@ public sealed class TitleMatcher
         return best;
     }
 
+    /// <summary>
+    /// Every word of a title as titles are compared: folded, without a plural "s", split at slashes and hyphens, and with
+    /// abbreviations spelled out. Levels and small words stay.
+    /// </summary>
+    public static IReadOnlyList<string> Words(string title) =>
+        [.. Split(title).SelectMany(part => part).SelectMany(word => Expand(word, LanguagePack.English)).Select(word => word.Key)];
+
     private static TitleFit Compare(PreparedTitle wanted, PreparedTitle posting)
     {
         if (wanted.Roles.Count == 0 || posting.Roles.Count == 0)
@@ -128,7 +135,7 @@ public sealed class TitleMatcher
             var s = text.Text.Substring(token.Start, token.Length);
             if (token.Kind == TokenKind.Symbol)
             {
-                if (s is "," or "(" or ")" or "[" or "]" or "{" or "}" or "/" or "|" or ":" || (s is "-" or "\u2013" && Spaced(text.Text, token.Start)))
+                if (TitleWords.EndsPart(text, token))
                 {
                     parts.Add([]);
                 }
@@ -152,8 +159,6 @@ public sealed class TitleMatcher
 
         return parts;
     }
-
-    private static bool Spaced(string s, int at) => at > 0 && s[at - 1] == ' ' && at + 1 < s.Length && s[at + 1] == ' ';
 
     /// <summary>
     /// The words an abbreviation stands for, also when it's written with a hyphen ("Rev-Ops"), or else a word split at its

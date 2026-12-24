@@ -82,12 +82,12 @@ try
     var plan = ScoringPlan.Compile(rules);
     Check(plan.Matcher.Match("Senior C# backend", TextField.Title) is [{ Term: "c#", Start: 7, Length: 2 }, { Term: "backend", Start: 10 }]
         && ScoringPlan.CompanyKey("Acme, Inc.") == "acme inc" && new DecayEvaluator(DecayShape.Gauss, 0, 6, 48, 0.5).Evaluate(102) == 0.0625, "scoring plan");
-    var scored = Scorer.Score(plan, new("C# backend", "", null, null, null, null, null, null, null), DateTimeOffset.UnixEpoch);
+    var scored = Scorer.Score(plan, CompiledProfile.Empty, new("C# backend", "", null, null, null, null, null, null, null), DateTimeOffset.UnixEpoch);
     Check(scored is { Score: 0, Excluded: true, Curated: false, Gap: 50, Knockouts: [{ Id: "k", Evidence.Matches.Count: 2 }], Reasons: ["f"] }
         && scored.Factors is [{ Type: "textConcepts", Points: 50, Evidence.Matches.Count: 2 }], "scorer");
 
     // The embedded starter rules: a fresh hybrid posting with no salary scores 40 + 17.5 + 6 + 0.
-    var starter = Scorer.Score(ScoringPlan.Compile(DefaultRuleSet.Load()), new("Engineer", "", null, "hybrid", null, null, null, null, DateTimeOffset.UnixEpoch), DateTimeOffset.UnixEpoch);
+    var starter = Scorer.Score(ScoringPlan.Compile(DefaultRuleSet.Load()), CompiledProfile.Empty, new("Engineer", "", null, "hybrid", null, null, null, null, DateTimeOffset.UnixEpoch), DateTimeOffset.UnixEpoch);
     Check(starter is { Score: 63.5, Curated: true, Factors.Count: 4 }, "starter rules");
 
     // Every migration on a fresh database, then one score saved and read back through the stores.

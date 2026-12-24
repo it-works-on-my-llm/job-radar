@@ -124,7 +124,7 @@ public sealed class DefaultRuleSetTests
         Assert.Equal(("Mine", 1L), (db.Scores.GetActiveRuleSet()?.Name, db.Count()));
     }
 
-    private static ScoreResult Score(ScoringInput input) => Scorer.Score(_plan.Value, input, _asOf);
+    private static ScoreResult Score(ScoringInput input) => Scorer.Score(_plan.Value, CompiledProfile.Empty, input, _asOf);
 
     // A migrated database in a fresh temp folder, deleted on dispose.
     private sealed class TempStore(string folder, WriterService writer, DatabaseReader reader) : IAsyncDisposable
