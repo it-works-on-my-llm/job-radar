@@ -125,8 +125,8 @@ public static class StructuredExtractor
     }
 
     /// <summary>
-    /// Splits on ";", " | ", " / ", " or " and line breaks, drops a leading workplace word with its separator
-    /// ("Remote - US" is "US", "Remote" alone goes) and repeats ignoring case, and keeps at most 20.
+    /// Splits on ";", " | ", " / ", " or " and line breaks, drops a leading or trailing workplace word with its separator
+    /// ("Remote - US" and "US (Remote)" are "US", "Remote" alone goes) and repeats ignoring case, and keeps at most 20.
     /// </summary>
     private static Extracted<IReadOnlyList<string>>? Locations(IReadOnlyDictionary<FieldTarget, MappedField> fields, LanguagePack pack)
     {
@@ -141,13 +141,39 @@ public static class StructuredExtractor
                 place = place[word.Length..].TrimStart(' ', '-', '\u2013', ',', ':').Trim();
             }
 
-            if (place.Length > 0 && places.Count < MaxLocations && !places.Contains(place, StringComparer.OrdinalIgnoreCase))
+            place = WithoutTrailingWorkplaceWord(place, pack);
+            if (place.Any(char.IsLetterOrDigit) && places.Count < MaxLocations && !places.Contains(place, StringComparer.OrdinalIgnoreCase))
             {
                 places.Add(place);
             }
         }
 
         return places.Count == 0 ? null : new(places, Origin.StructuredAts, path, "structured.locations", Confidence.High, Caveats.None);
+    }
+
+    /// <summary>
+    /// Drops the workplace words <paramref name="place"/> ends with, each with its separator ("USA - Remote", "US Remote") or
+    /// its own brackets ("Denver, CO (Hybrid)"). One that shares its brackets with a place stays.
+    /// </summary>
+    private static string WithoutTrailingWorkplaceWord(string place, LanguagePack pack)
+    {
+        while (true)
+        {
+            var end = place.TrimEnd(')', ']', ' ');
+            if (pack.WorkplaceWords.FirstOrDefault(w => end.EndsWith(w, StringComparison.OrdinalIgnoreCase)
+                && (end.Length == w.Length || !char.IsLetterOrDigit(end[^(w.Length + 1)]))) is not { } word)
+            {
+                return place;
+            }
+
+            var rest = end[..^word.Length].TrimEnd();
+            if (end.Length < place.Length && rest.Length > 0 && rest[^1] is not ('(' or '['))
+            {
+                return place;
+            }
+
+            place = rest.TrimEnd(' ', '-', '\u2013', '\u2014', ',', ':', '/', '|', '(', '[');
+        }
     }
 
     /// <summary>The company field, else the board's display name, else its board key.</summary>

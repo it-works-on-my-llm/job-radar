@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using JobRadar.Sources.Http;
 using JobRadar.Sources.Transforms;
 
@@ -104,7 +105,7 @@ public sealed class BuiltInDefinitionsTests
                 listingUrl=https://jobs.example.com/example-co/3f2a9c1e-7b4d-4e8a-9c3f-1a2b3c4d5e6f
                 applyUrl=https://jobs.example.com/example-co/3f2a9c1e-7b4d-4e8a-9c3f-1a2b3c4d5e6f/application
                 department=Design
-                location=Remote - Example Region
+                location=Remote - Example Region\nSpringfield
                 workplaceType=Remote
                 employmentType=FullTime
                 postedAt=2026-11-20T16:45:12.345Z
@@ -159,7 +160,7 @@ public sealed class BuiltInDefinitionsTests
                 listingUrl=https://jobs.example.com/example-co/5d6e7f80-1a2b-4c3d-9e8f-0a1b2c3d4e5f
                 applyUrl=https://jobs.example.com/example-co/5d6e7f80-1a2b-4c3d-9e8f-0a1b2c3d4e5f/apply
                 department=Engineering
-                location=Springfield
+                location=Springfield\nSpringfield\nRemote
                 workplaceType=hybrid
                 employmentType=Full-time
                 postedAt=2025-11-24T12:00:00.000Z
@@ -175,7 +176,7 @@ public sealed class BuiltInDefinitionsTests
                 listingUrl=https://jobs.example.com/example-co/6e7f8091-2b3c-4d5e-8f90-1b2c3d4e5f60
                 applyUrl=https://jobs.example.com/example-co/6e7f8091-2b3c-4d5e-8f90-1b2c3d4e5f60/apply
                 department=Support
-                location=Remote
+                location=Remote\nRemote
                 workplaceType=remote
                 employmentType=(null)
                 postedAt=2025-10-24T14:00:00.500Z
@@ -191,7 +192,7 @@ public sealed class BuiltInDefinitionsTests
                 listingUrl=https://jobs.example.com/example-co/7f8091a2-3c4d-4e5f-9a01-2c3d4e5f6071
                 applyUrl=https://jobs.example.com/example-co/7f8091a2-3c4d-4e5f-9a01-2c3d4e5f6071/apply
                 department=Sales
-                location=Shelbyville
+                location=Shelbyville\nShelbyville
                 workplaceType=onsite
                 employmentType=Part-time
                 postedAt=2025-12-03T22:15:00.000Z
@@ -214,6 +215,50 @@ public sealed class BuiltInDefinitionsTests
 
         Assert.Equal([Page1], urls);
         Assert.Equal((true, StopReason.EmptyPage), (run.Complete, run.StopReason));
+    }
+
+    [Theory]
+    [InlineData("""{ "location": "Springfield" }""", "Springfield")]
+    [InlineData("""{ "location": "Springfield", "allLocations": null }""", "Springfield")]
+    [InlineData("""{ "location": "Springfield", "allLocations": [] }""", "Springfield")]
+    [InlineData("""{ "location": "Springfield", "allLocations": [null, "Shelbyville", 7] }""", "Springfield\nShelbyville\n7")]
+    [InlineData("""{ "allLocations": ["Springfield", "Shelbyville"] }""", "Springfield\nShelbyville")]
+    [InlineData("""{ "location": null, "allLocations": ["Springfield"] }""", "Springfield")]
+    [InlineData("{}", null)]
+    [InlineData("null", null)]
+    public void LeverReadsEveryLocation(string categories, string? location)
+    {
+        var posting = $$"""[{ "id": "1", "text": "Baker", "hostedUrl": "https://jobs.example.com/1", "categories": {{categories}} }]""";
+        Assert.All(["lever", "lever-eu"], id => Assert.Equal(location, Location(id, posting)));
+    }
+
+    [Theory]
+    [InlineData("""
+        "location": "Springfield"
+        """, "Springfield")]
+    [InlineData("""
+        "location": "Springfield", "secondaryLocations": null
+        """, "Springfield")]
+    [InlineData("""
+        "location": "Springfield", "secondaryLocations": []
+        """, "Springfield")]
+    [InlineData("""
+        "location": "Springfield", "secondaryLocations": [{ "location": null }, {}, { "location": "Shelbyville" }, null]
+        """, "Springfield\nShelbyville")]
+    [InlineData("""
+        "location": null, "secondaryLocations": [{ "location": "Shelbyville" }]
+        """, "Shelbyville")]
+    [InlineData("""
+        "department": "Kitchen"
+        """, null)]
+    public void AshbyReadsEveryLocation(string fields, string? location) =>
+        Assert.Equal(location, Location("ashby", $$"""{ "jobs": [{ "id": "1", "title": "Baker", "jobUrl": "https://jobs.example.com/1", {{fields}} }] }"""));
+
+    private static string? Location(string id, string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var posting = Assert.Single(RecordMapper.Map(BuiltInDefinitions.Load()[id], document.RootElement, new(new Uri("https://jobs.example.com/"))).Records);
+        return (posting.Fields[FieldTarget.Location].Value as TextValue)?.Text;
     }
 
     private static async Task<(ListRun Run, string Url)> Fetch(string id, string url, string fixture)

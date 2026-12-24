@@ -88,11 +88,49 @@ public sealed class StructuredExtractorTests
     }
 
     [Theory]
+    [InlineData("USA - Remote", "USA")]
+    [InlineData("USA \u2013 Remote", "USA")]
+    [InlineData("US Remote", "US")]
+    [InlineData("US, remote", "US")]
+    [InlineData("Denver, CO (Hybrid)", "Denver, CO")]
+    [InlineData("Denver, CO [In office]", "Denver, CO")]
+    [InlineData("Denver, CO On-site", "Denver, CO")]
+    [InlineData("Denver (CO) - Remote", "Denver (CO)")]
+    [InlineData("Denver, CO - Hybrid/Remote", "Denver, CO")]
+    [InlineData("Denver, CO (Remote or Hybrid)", "Denver, CO")]
+    [InlineData("Remote - US (Hybrid)", "US")]
+    public void ATrailingWorkplaceWordIsDropped(string text, string place) =>
+        Assert.Equal([place], Extract("Baker", (FieldTarget.Location, text, "$.location")).Locations!.Value);
+
+    [Theory]
+    [InlineData("Denver, CO")]
+    [InlineData("Denver (CO)")]
+    [InlineData("Farremote")]
+    [InlineData("Hybridville")]
+    [InlineData("Old Remote Mill")]
+    [InlineData("Denver (CO, Remote)")]
+    public void OtherLocationsStayAsWritten(string text) =>
+        Assert.Equal([text], Extract("Baker", (FieldTarget.Location, text, "$.location")).Locations!.Value);
+
+    [Fact]
+    public void ALeadingWorkplaceWordIsDroppedAsBefore() =>
+        Assert.Equal(["Office Park"], Extract("Baker", (FieldTarget.Location, "Remote Office Park", "$.location")).Locations!.Value);
+
+    [Theory]
+    [InlineData("USA - Remote", WorkplaceType.Remote)]
+    [InlineData("Denver, CO (Hybrid)", WorkplaceType.Hybrid)]
+    [InlineData("New York, NY\nUSA - Remote", WorkplaceType.Remote)]
+    public void TheWorkModeStillReadsTheFullLocations(string text, WorkplaceType mode) =>
+        Assert.Equal(mode, Extract("Baker", (FieldTarget.Location, text, "$.location")).Workplace!.Value);
+
+    [Theory]
     [InlineData("")]
     [InlineData("  ")]
     [InlineData("Remote")]
     [InlineData("Remote or Hybrid")]
     [InlineData("Hybrid; On-site")]
+    [InlineData("Remote (Hybrid)")]
+    [InlineData("Hybrid/Remote")]
     public void EmptyAndWorkplaceOnlyTextsGiveNoLocations(string text) =>
         Assert.Null(Extract("Engineer", (FieldTarget.Location, text, "$.location")).Locations);
 
