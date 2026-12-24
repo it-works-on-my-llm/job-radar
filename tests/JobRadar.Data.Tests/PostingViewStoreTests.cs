@@ -124,6 +124,20 @@ public sealed class PostingViewStoreTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TheTitlesAreThoseOfEveryPostingThatIsntDismissed()
+    {
+        Assert.Empty(_views.ListTitles());
+        await Add("1", _t0);
+        var dismissed = await Add("2", _t0);
+        await _postings.SetDismissedAsync(SeenKey(dismissed), true, Ct);
+
+        var shown = Assert.Single(_views.ListPostings(PostingView.All));
+        var title = Assert.Single(_views.ListTitles());
+        Assert.Equal((shown.Title, shown.Company), (title.Title, title.Company));
+        Assert.Equal(shown.FirstLocation is null, title.Locations is null);
+    }
+
+    [Fact]
     public async Task CuratedHasOnlyCuratedUndismissedScoredPostingsBestFirst()
     {
         var (good, best, uncurated, dismissed, unscored) =

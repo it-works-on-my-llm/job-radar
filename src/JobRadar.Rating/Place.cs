@@ -25,6 +25,9 @@ internal sealed partial class Place
     /// <summary>Whether it names a country, or a place that isn't one.</summary>
     public bool NamesAnything => NamesAPlace || _pieces.Exists(piece => piece.Exists(item => item.Kind == PlaceKind.Country));
 
+    /// <summary>Whether it's only known names, codes and phrases such as "remote", without any other word but numbers.</summary>
+    public bool IsOnlyKnownNames => _pieces.Count > 0 && _pieces.TrueForAll(piece => piece.TrueForAll(item => item.Kind != PlaceKind.Word || item.Words[0].All(char.IsAsciiDigit)));
+
     /// <summary>A posting's location, where codes count only in capitals.</summary>
     public static Place Location(string text) => new(Pieces(text).ConvertAll(piece => PlaceNames.Default.Parse(piece)));
 

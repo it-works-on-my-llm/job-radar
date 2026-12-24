@@ -164,7 +164,7 @@ internal sealed record TitleWords(IReadOnlyList<string> Words, IReadOnlyList<Ali
         for (var i = 0; i < words.Count;)
         {
             var at = i;
-            var alias = pack.Aliases.FirstOrDefault(a => a.Tokens.Count <= words.Count - at
+            var alias = pack.Aliases.FirstOrDefault(a => a.Tokens[0] == words[at] && a.Tokens.Count <= words.Count - at
                 && a.Tokens.Select((token, j) => !inside[at + j] && token == words[at + j]).All(same => same));
             if (alias is null)
             {

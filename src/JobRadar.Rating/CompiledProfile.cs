@@ -23,7 +23,7 @@ public sealed class CompiledProfile
     private readonly HashSet<string> _workModes;
     private readonly List<Place> _places;
 
-    private CompiledProfile(ProfileDocument document)
+    internal CompiledProfile(ProfileDocument document)
     {
         var titles = Texts(document.Titles);
         _titles = titles.Count > 0 ? new(titles) : null;
@@ -69,6 +69,13 @@ public sealed class CompiledProfile
             Level(input.Title),
             !HasWorkModes ? null : input.Workplace is null or "unknown" ? "unknown" : _workModes.Contains(input.Workplace) ? "wanted" : "other",
             _places.Count > 0 && input.Workplace is "onsite" or "hybrid" ? Elsewhere(input.Locations) : null);
+    }
+
+    /// <summary>Whether a title has a phrase to avoid, or a known level below the range or more than one step above it.</summary>
+    internal bool LeavesOut(string title)
+    {
+        var words = TitleMatcher.Words(title);
+        return _avoid.Exists(phrase => Contains(words, phrase.Words)) || Level(title) is { StepsOutside: < 0 or > 1 };
     }
 
     // The locations, when at least one names a place and none fits.
