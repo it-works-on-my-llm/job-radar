@@ -82,5 +82,11 @@
     { "text": "mktg", "words": "marketing" }
   ],
   "levelModifiers": ["intern", "junior", "mid", "senior", "staff", "principal", "lead"],
-  "notLevels": ["staff nurse", "staff accountant", "staff attorney", "staff writer", "staff pharmacist", "chief of staff", "lead generation", "school principal"]
+  "notLevels": [
+    "staff nurse", "staff accountant", "staff attorney", "staff writer", "staff pharmacist", "chief of staff", "lead generation", "school principal",
+    "staff rn", "staff physician", "staff therapist", "staff psychologist", "staff veterinarian", "staff assistant", "staff development",
+    "medical staff", "support staff", "kitchen staff", "assistant principal", "vice principal", "elementary principal",
+    "senior living", "senior care", "senior services", "senior center", "senior housing",
+    "graduate admissions", "graduate program", "graduate school", "graduate studies"
+  ]
 }

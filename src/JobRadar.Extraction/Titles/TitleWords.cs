@@ -14,7 +14,8 @@ public static class Seniority
     /// Matches the pack's aliases as whole token sequences over the folded words, longest first at each position.
     /// The most confident match wins (high over medium over low), and the higher-priority level breaks ties, so
     /// "Senior Product Manager" is senior; a ladder ("Engineer II") counts only when no alias matched. Level words
-    /// inside a phrase that isn't a level don't count: "Staff Nurse" has none, and "Senior Staff Nurse" is senior.
+    /// inside a phrase that isn't a level don't count: "Staff Nurse" has none, and "Senior Staff Nurse" is senior. Nor do
+    /// someone else's: "Assistant to the CEO" has none.
     /// </summary>
     public static SeniorityMatch? Detect(string cleanedTitle, LanguagePack pack) => TitleWords.Read(cleanedTitle, pack).Seniority;
 }
@@ -64,7 +65,21 @@ internal sealed record TitleWords(IReadOnlyList<string> Words, IReadOnlyList<Ali
         var text = Normalizer.Normalize(title);
         var tokens = Tokenizer.Tokenize(text).Where(t => t.Kind != TokenKind.Symbol).ToList();
         var words = tokens.ConvertAll(t => Normalizer.FoldKey(text.Text.Substring(t.Start, t.Length)));
-        var matches = MatchAliases(words, pack);
+        var starts = tokens.ConvertAll(_ => false);
+        var ended = false;
+        var next = 0;
+        foreach (var token in Tokenizer.Tokenize(text))
+        {
+            if (token.Kind != TokenKind.Symbol)
+            {
+                starts[next++] = ended;
+                ended = false;
+            }
+
+            ended |= EndsPart(text, token);
+        }
+
+        var matches = OwnLevels(MatchAliases(words, pack), words, starts, pack);
         var ladder = words.Count > 0 && pack.Ladders.TryGetValue(words[^1], out var last) ? last : null;
         var best = matches.OrderBy(m => m.Alias.Confidence).ThenByDescending(m => pack.Priority(m.Alias.Level)).FirstOrDefault();
         var seniority = best is not null ? Found(best.Start, best.Length, best.Alias)
@@ -77,6 +92,51 @@ internal sealed record TitleWords(IReadOnlyList<string> Words, IReadOnlyList<Ali
             var to = end < text.Text.Length ? text.Map[end] : title.Length;
             return new(alias.Level, alias.Confidence, title[text.Map[tokens[start].Start]..to]);
         }
+    }
+
+    /// <summary>
+    /// Whether a part of the title ends at this token: a comma, bracket, slash, bar, colon or spaced dash. The tokenizer
+    /// keeps "rn/lpn" whole, so a word with a slash ends one too.
+    /// </summary>
+    internal static bool EndsPart(NormText text, Token token)
+    {
+        var s = text.Text.AsSpan(token.Start, token.Length);
+        return token.Kind != TokenKind.Symbol ? s.Contains('/')
+            : s is "," or "(" or ")" or "[" or "]" or "{" or "}" or "/" or "|" or ":" || (s is "-" or "\u2013" && Spaced(text.Text, token.Start));
+    }
+
+    private static bool Spaced(string s, int at) => at > 0 && s[at - 1] == ' ' && at + 1 < s.Length && s[at + 1] == ' ';
+
+    /// <summary>
+    /// Leaves out the levels of someone else: those after "to", "for" or "of", up to the end of that part of the title.
+    /// They count when a level comes right before, as in "Mid to Senior Engineer" or "VP of Sales". The "of" of a phrase
+    /// that isn't a level is part of the job's name, so "Chief of Staff Intern" is an intern.
+    /// </summary>
+    private static List<AliasMatch> OwnLevels(IReadOnlyList<AliasMatch> matches, List<string> words, List<bool> startsPart, LanguagePack pack)
+    {
+        var inside = pack.InsideNotLevels(words);
+        var starting = matches.ToDictionary(m => m.Start);
+        var own = new List<AliasMatch>();
+        var others = false;
+        for (var i = 0; i < words.Count; i++)
+        {
+            others &= !startsPart[i];
+            if (starting.TryGetValue(i, out var match))
+            {
+                if (!others)
+                {
+                    own.Add(match);
+                }
+
+                i += match.Length - 1;
+            }
+            else if (words[i] is "to" or "for" or "of" && !inside[i])
+            {
+                others |= startsPart[i] || own.Count == 0 || own[^1].Start + own[^1].Length != i;
+            }
+        }
+
+        return own;
     }
 
     /// <summary>The level aliases in a title's folded words, longest first at each position, outside the pack's not-level phrases.</summary>
