@@ -39,7 +39,8 @@ internal sealed class HostedWindow : IAsyncDisposable
 
     /// <summary>Seeds the database before the host opens it, then starts the host and shows the window with the data loaded.</summary>
     public static async Task<HostedWindow> StartAsync(
-        Func<SourceStore, PostingStore, DateTimeOffset, Task>? seed = null, Func<SourcesData, SourcesData>? sources = null, Func<SettingsData, SettingsData>? settings = null)
+        Func<SourceStore, PostingStore, DateTimeOffset, Task>? seed = null, Func<SourcesData, SourcesData>? sources = null, Func<SettingsData, SettingsData>? settings = null,
+        Func<ProfileData, ProfileData>? profile = null)
     {
         var hosted = new HostedWindow();
         await using (var database = Database.Open(hosted._folder))
@@ -52,8 +53,8 @@ internal sealed class HostedWindow : IAsyncDisposable
         host.PostingsChanged += (_, e) => model.OnPostingsChanged(e.NewCurated);
         hosted.Window.Show();
         var data = host is { Views: { } views, Postings: { } postings, Scores: { } scores } ? PostingData.From(views, postings, scores) : throw new InvalidOperationException("Not started.");
-        var (boards, stored) = (SourcesData.From(host), SettingsData.From(host));
-        await model.ShowAsync(data, sources?.Invoke(boards) ?? boards, settings?.Invoke(stored) ?? stored);
+        var (boards, stored, wanted) = (SourcesData.From(host), SettingsData.From(host), ProfileData.From(host));
+        await model.ShowAsync(data, sources?.Invoke(boards) ?? boards, settings?.Invoke(stored) ?? stored, profile?.Invoke(wanted) ?? wanted);
         Dispatcher.UIThread.RunJobs();
         return hosted;
     }

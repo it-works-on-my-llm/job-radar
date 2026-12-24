@@ -166,6 +166,9 @@
         </Grid>
         </DockPanel>
       </TabItem>
+      <TabItem x:Name="ProfileTab" Header="Profile">
+        <views:ProfileView x:Name="ProfilePage" DataContext="{Binding Profile}" />
+      </TabItem>
       <TabItem x:Name="SourcesTab" Header="Sources">
         <views:SourcesView x:Name="SourcesPage" DataContext="{Binding Sources}" />
       </TabItem>
