@@ -343,6 +343,14 @@ public static class RuleSet
         return items;
     }
 
+    /// <summary>Whether any knock-out or factor compares postings with the person's profile.</summary>
+    public static bool UsesProfile(RuleSetDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return (document.Knockouts ?? []).Any(k => k is TitleMatchKnockout or AvoidTitlesKnockout or LevelRangeKnockout or WorkModesKnockout or PlacesKnockout)
+            || (document.Factors ?? []).Any(f => f is TitleMatchFactor or LevelFitFactor or WantedWorkModeFactor or PayAgainstMinimumFactor);
+    }
+
     internal static bool IsCurrency(string? code) => code is { Length: 3 } && code.All(char.IsAsciiLetterUpper);
 
     private static void CheckSteps(string at, int? steps, Action<string, string> add)

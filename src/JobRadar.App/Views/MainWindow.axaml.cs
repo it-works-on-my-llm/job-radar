@@ -36,6 +36,9 @@ public sealed partial class MainWindow : Window
         // layout, which a tab just opened needs before anything on it can take focus.
         ShowCuratedButton.Click += (_, _) => Dispatcher.UIThread.Post(() => CuratedButton.Focus(NavigationMethod.Tab), DispatcherPriority.Background);
         DismissCuratedButton.Click += (_, _) => Dispatcher.UIThread.Post(() => (Tabs.SelectedItem as TabItem)?.Focus(NavigationMethod.Tab), DispatcherPriority.Background);
+        // The card's buttons go away with it too: one leads to the first field, the other to the tab on show.
+        SetUpProfileButton.Click += (_, _) => Dispatcher.UIThread.Post(() => ProfilePage.TitlesBox.Focus(NavigationMethod.Tab), DispatcherPriority.Background);
+        NotNowButton.Click += (_, _) => Dispatcher.UIThread.Post(() => PostingsTab.Focus(NavigationMethod.Tab), DispatcherPriority.Background);
         SaveButton.Click += (_, _) => KeepFocusAfter(SaveButton, list => list.ToggleSaveCommand);
         DismissButton.Click += (_, _) => KeepFocusAfter(DismissButton, list => list.DismissCommand);
     }

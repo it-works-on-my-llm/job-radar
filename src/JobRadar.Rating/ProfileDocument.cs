@@ -32,6 +32,9 @@ public static class Profile
     public const int MaxPlaces = 20;
     public const int MaxLength = 100;
 
+    /// <summary>The one problem <see cref="TryLoadStored"/> gives for a profile that a newer version of the app wrote.</summary>
+    public const string NewerVersionText = "It was saved by a newer version of Job Radar.";
+
     /// <summary>The levels a profile can name, lowest first.</summary>
     public static readonly IReadOnlyList<string> Levels = ["intern", "junior", "mid", "senior", "lead", "director", "vp", "executive"];
 
@@ -81,7 +84,7 @@ public static class Profile
             if (stored.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty("schemaVersion", out var version)
                 && version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var number) && number > 1)
             {
-                errors = ["It was saved by a newer version of Job Radar."];
+                errors = [NewerVersionText];
             }
         }
         catch (JsonException)
@@ -90,6 +93,14 @@ public static class Profile
         }
 
         return false;
+    }
+
+    /// <summary>Whether nothing is set, so no rule that uses the profile excludes a posting or takes points from it.</summary>
+    public static bool IsEmpty(ProfileDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return document is { Levels: null or { From: null, To: null }, Pay: null }
+            && new[] { document.Titles, document.AvoidTitles, document.WorkModes, document.Places }.All(list => list is not { Count: > 0 });
     }
 
     /// <summary>The profile as JSON text, leaving out what isn't set.</summary>

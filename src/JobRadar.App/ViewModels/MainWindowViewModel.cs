@@ -19,6 +19,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private PostingListViewModel? _all;
     private PostingListViewModel? _curated;
     private readonly HashSet<long> _newCurated = [];
+    private bool _profileCardHidden;
 
     public MainWindowViewModel(TimeProvider? time = null) => _time = time ?? TimeProvider.System;
 
@@ -69,6 +70,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
     /// <summary>The Profile page, null until the data is open.</summary>
     [ObservableProperty]
     public partial ProfileViewModel? Profile { get; private set; }
+
+    /// <summary>
+    /// Whether Postings asks the person to set up their profile: once the profile is known to be empty, until one is saved
+    /// or "Not now" hides it for this run.
+    /// </summary>
+    public bool ShowsProfileCard => Profile is { IsLoaded: true, IsEmpty: true } && !_profileCardHidden;
 
     /// <summary>The Settings page, null until the data is open.</summary>
     [ObservableProperty]
@@ -145,6 +152,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
         if (profile is not null)
         {
             Profile = new(profile);
+            Profile.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(ProfileViewModel.IsLoaded) or nameof(ProfileViewModel.IsEmpty))
+                {
+                    OnPropertyChanged(nameof(ShowsProfileCard));
+                }
+            };
             Profile.WriteFailed += OnWriteFailed;
             Profile.WriteSucceeded += OnWriteSucceeded;
             loading.Add(Profile.LoadAsync());
@@ -153,7 +167,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         return Task.WhenAll(loading);
     }
 
-    /// <summary>Reloads the list on show, the posting shown beside it and the boards. Safe on any thread: it posts to the UI thread.</summary>
+    /// <summary>Reloads the list on show, the posting shown beside it, the boards and the profile's notices. Safe on any thread: it posts to the UI thread.</summary>
     public void OnPostingsChanged() => OnPostingsChanged([]);
 
     /// <summary>As <see cref="OnPostingsChanged()"/>, and adds these postings to the banner; one it already counts isn't counted again.</summary>
@@ -169,6 +183,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _ = Current?.ReloadAsync();
         _ = Detail?.RefreshAsync();
         _ = Sources?.ReloadAsync();
+        _ = Profile?.RefreshAsync();
     });
 
     /// <summary>Shows <paramref name="view"/>, filtered by the current search, and reloads it.</summary>
@@ -199,6 +214,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         _newCurated.Clear();
         NewCuratedText = "";
+    }
+
+    /// <summary>Opens the Profile tab, the second one.</summary>
+    [RelayCommand]
+    private void SetUpProfile() => SelectedTab = 1;
+
+    [RelayCommand]
+    private void HideProfileCard()
+    {
+        _profileCardHidden = true;
+        OnPropertyChanged(nameof(ShowsProfileCard));
     }
 
     [RelayCommand]
