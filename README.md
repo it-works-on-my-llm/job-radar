@@ -12,6 +12,7 @@ Status: early development. There's nothing to download yet; downloads start with
 ## What it does
 
 - Reads the company job boards you add, on Greenhouse, Lever and Ashby. New postings often show up there first.
+- Lets you say what you're looking for. Postings that don't fit are left out, and you can see the reason.
 - Gives every posting a score from 0 to 100 and shows how it got there. You can change the rules behind it.
 - Shows the postings that reach your threshold in the Curated view, best first. All shows the rest too.
 - Runs only while it's open. Nothing keeps going in the background.
@@ -22,7 +23,7 @@ LinkedIn, Indeed and more job board systems are planned.
 
 ## Get started
 
-New to Job Radar? [Using Job Radar](docs/using.md) shows how to add your first board, sort through postings and make the scores fit you.
+New to Job Radar? [Using Job Radar](docs/using.md) shows how to add your first board, say what you're looking for and sort through postings.
 
 ## Install
 
