@@ -19,6 +19,8 @@ public static class RuleSet
     /// <summary>The largest document read, in bytes (1 MB); a larger one is rejected before it's parsed.</summary>
     public const int MaxBytes = 1024 * 1024;
 
+    internal const string CurrencyMessage = "must be a 3-letter uppercase currency code such as USD.";
+
     private static readonly string[] _workModes = ["remote", "hybrid", "onsite", "unknown"];
 
     // The value functions each factor type may use.
@@ -263,9 +265,9 @@ public static class RuleSet
                         CheckWeights($"{at}/fieldWeights", text.FieldWeights, Add);
                         break;
                     case SalaryFactor salary:
-                        if (salary.Currency is not { Length: 3 } currency || !currency.All(char.IsAsciiLetterUpper))
+                        if (!IsCurrency(salary.Currency))
                         {
-                            Add($"{at}/currency", "must be a 3-letter uppercase currency code such as USD.");
+                            Add($"{at}/currency", CurrencyMessage);
                         }
 
                         if (salary.Bound is null)
@@ -317,6 +319,8 @@ public static class RuleSet
         }
         return items;
     }
+
+    internal static bool IsCurrency(string? code) => code is { Length: 3 } && code.All(char.IsAsciiLetterUpper);
 
     private static void CheckCompanies(string at, IReadOnlyList<string>? companies, Action<string, string> add)
     {
