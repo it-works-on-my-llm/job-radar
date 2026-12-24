@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using JobRadar.Extraction.Packs;
@@ -64,6 +65,35 @@ public static class Profile
             return false;
         }
     }
+
+    /// <summary>Reads a stored profile as <see cref="TryLoad"/> does, but says so when a newer version of the app wrote it.</summary>
+    public static bool TryLoadStored(string json, [NotNullWhen(true)] out ProfileDocument? document, out IReadOnlyList<string> errors)
+    {
+        ArgumentNullException.ThrowIfNull(json);
+        if (TryLoad(Encoding.UTF8.GetBytes(json), out document, out errors))
+        {
+            return true;
+        }
+
+        try
+        {
+            using var stored = JsonDocument.Parse(json);
+            if (stored.RootElement is { ValueKind: JsonValueKind.Object } root && root.TryGetProperty("schemaVersion", out var version)
+                && version.ValueKind == JsonValueKind.Number && version.TryGetInt32(out var number) && number > 1)
+            {
+                errors = ["It was saved by a newer version of Job Radar."];
+            }
+        }
+        catch (JsonException)
+        {
+            // The parser's own message is already in the errors.
+        }
+
+        return false;
+    }
+
+    /// <summary>The profile as JSON text, leaving out what isn't set.</summary>
+    public static string Encode(ProfileDocument document) => JsonSerializer.Serialize(document, ProfileJsonContext.Default.ProfileDocument);
 
     /// <summary>Checks a profile and reports every problem, each starting with its JSON Pointer: "/titles/2: ...".</summary>
     public static IReadOnlyList<string> Validate(ProfileDocument document)
@@ -188,6 +218,7 @@ public static class Profile
 
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     ReadCommentHandling = JsonCommentHandling.Disallow)]
 [JsonSerializable(typeof(ProfileDocument))]
