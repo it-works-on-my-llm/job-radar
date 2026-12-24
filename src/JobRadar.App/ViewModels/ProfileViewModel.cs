@@ -1,12 +1,13 @@
 using System.ComponentModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using JobRadar.Rating;
 
 namespace JobRadar.App.ViewModels;
 
-/// <summary>What saving a profile did, and whether every posting was then rescored.</summary>
-public sealed record ProfileSave(SaveProfileResult Result, bool Rescored);
+/// <summary>What saving a profile did, whether every posting was then rescored, and how many are Curated now, of how many.</summary>
+public sealed record ProfileSave(SaveProfileResult Result, bool Rescored, int Curated, int Total);
 
 /// <summary>What the Profile page reads and writes. Both can touch the database, so callers run them off the UI thread.</summary>
 public sealed record ProfileData(Func<ProfileDocument> Read, Func<ProfileDocument, Task<ProfileSave>> Save)
@@ -14,12 +15,18 @@ public sealed record ProfileData(Func<ProfileDocument> Read, Func<ProfileDocumen
     public static ProfileData From(AppHost host)
     {
         ArgumentNullException.ThrowIfNull(host);
+        if (host.Views is not { } views)
+        {
+            throw new InvalidOperationException("The app host hasn't started.");
+        }
+
         return new(() => host.CurrentProfile, async document =>
         {
             // A failed rescore keeps the profile and is only counted, so the count tells whether this one worked.
             var failures = host.RescoreFailures;
             var result = await host.SaveProfileAsync(document).ConfigureAwait(false);
-            return new(result, host.RescoreFailures == failures);
+            var (curated, total) = views.CountPostings();
+            return new(result, host.RescoreFailures == failures, curated, total);
         });
     }
 }
@@ -31,8 +38,11 @@ public sealed record ProfileData(Func<ProfileDocument> Read, Func<ProfileDocumen
 public sealed partial class ProfileViewModel : ObservableObject
 {
     public const string LoadFailedText = "Couldn't load your profile.";
+    public const string NothingCuratedText = "Try more titles or fewer limits.";
 
-    private static readonly HashSet<string> _inputs = new([nameof(Titles), nameof(AvoidTitles), nameof(Places)], StringComparer.Ordinal);
+    private static readonly HashSet<string> _inputs = new(
+        [nameof(Titles), nameof(AvoidTitles), nameof(LevelFrom), nameof(LevelTo), nameof(Remote), nameof(Hybrid), nameof(OnSite), nameof(Places),
+         nameof(PayAmount), nameof(PayCurrency), nameof(PayPeriod)], StringComparer.Ordinal);
 
     private readonly ProfileData _data;
     private ProfileDocument _stored = new(1);
@@ -54,7 +64,7 @@ public sealed partial class ProfileViewModel : ObservableObject
     [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(DiscardCommand))]
     public partial bool IsLoaded { get; private set; }
 
-    /// <summary>True while a save runs: the buttons are off and the boxes are read-only.</summary>
+    /// <summary>True while a save runs: the buttons and lists are off and the boxes are read-only.</summary>
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(DiscardCommand))]
     public partial bool IsSaving { get; private set; }
@@ -65,8 +75,33 @@ public sealed partial class ProfileViewModel : ObservableObject
     [ObservableProperty]
     public partial string AvoidTitles { get; set; } = "";
 
+    /// <summary>The lowest level's place in <see cref="ProfileForm.LevelNames"/>; 0 is any.</summary>
+    [ObservableProperty]
+    public partial int LevelFrom { get; set; }
+
+    [ObservableProperty]
+    public partial int LevelTo { get; set; }
+
+    [ObservableProperty]
+    public partial bool Remote { get; set; }
+
+    [ObservableProperty]
+    public partial bool Hybrid { get; set; }
+
+    [ObservableProperty]
+    public partial bool OnSite { get; set; }
+
     [ObservableProperty]
     public partial string Places { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string PayAmount { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string PayCurrency { get; set; } = "";
+
+    [ObservableProperty]
+    public partial int PayPeriod { get; set; }
 
     [ObservableProperty]
     public partial string Message { get; private set; } = "";
@@ -146,7 +181,7 @@ public sealed partial class ProfileViewModel : ObservableObject
 
     private async Task<string> SaveFormAsync()
     {
-        var form = new ProfileForm(Titles, AvoidTitles, Places);
+        var form = new ProfileForm(Titles, AvoidTitles, LevelFrom, LevelTo, Remote, Hybrid, OnSite, Places, PayAmount, PayCurrency, PayPeriod);
         var document = form.ToDocument();
         var save = await Task.Run(() => _data.Save(document));
         Problems = form.InWords(save.Result.Errors);
@@ -160,9 +195,21 @@ public sealed partial class ProfileViewModel : ObservableObject
                 _stored = document;
                 Show(ProfileForm.From(document));
                 WriteSucceeded?.Invoke(this, EventArgs.Empty);
-                return save.Rescored ? SettingsViewModel.RescoredText : SettingsViewModel.RescoreLaterText;
+                return save.Rescored ? Counted(save.Curated, save.Total) : SettingsViewModel.RescoreLaterText;
         }
     }
 
-    private void Show(ProfileForm form) => (Titles, AvoidTitles, Places) = form;
+    private static string Counted(int curated, int total) => (curated, total) switch
+    {
+        (_, 0) => "Saved. There are no postings to score yet.",
+        (0, _) => $"{Of(curated, total)} are Curated. {NothingCuratedText}",
+        (1, _) => $"{Of(curated, total)} is Curated.",
+        _ => $"{Of(curated, total)} are Curated.",
+    };
+
+    private static string Of(int curated, int total) =>
+        string.Create(CultureInfo.CurrentCulture, $"Saved. {curated:N0} of {total:N0} {(total == 1 ? "posting" : "postings")}");
+
+    private void Show(ProfileForm form) =>
+        (Titles, AvoidTitles, LevelFrom, LevelTo, Remote, Hybrid, OnSite, Places, PayAmount, PayCurrency, PayPeriod) = form;
 }

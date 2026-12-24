@@ -39,10 +39,54 @@
                  PlaceholderText="One per line" AutomationProperties.Name="Titles to avoid" AutomationProperties.HelpText="{Binding #AvoidHelp.Text}" />
       </StackPanel>
       <StackPanel Spacing="6">
+        <TextBlock Classes="field" Text="Level" />
+        <TextBlock x:Name="LevelHelp" Classes="help" Text="One step above still shows, with a lower score." />
+        <WrapPanel ItemSpacing="16" LineSpacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="From" VerticalAlignment="Center" />
+            <ComboBox x:Name="FromChoice" Width="240" ItemsSource="{x:Static vm:ProfileForm.LevelNames}" SelectedIndex="{Binding LevelFrom}" IsEnabled="{Binding !IsSaving}"
+                      AutomationProperties.Name="Level from" AutomationProperties.HelpText="{Binding #LevelHelp.Text}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="To" VerticalAlignment="Center" />
+            <ComboBox x:Name="ToChoice" Width="240" ItemsSource="{x:Static vm:ProfileForm.LevelNames}" SelectedIndex="{Binding LevelTo}" IsEnabled="{Binding !IsSaving}"
+                      AutomationProperties.Name="Level to" AutomationProperties.HelpText="{Binding #LevelHelp.Text}" />
+          </StackPanel>
+        </WrapPanel>
+      </StackPanel>
+      <StackPanel Spacing="6">
+        <TextBlock Classes="field" Text="Work mode" />
+        <TextBlock x:Name="ModeHelp" Classes="help" Text="None ticked means any." />
+        <WrapPanel ItemSpacing="16" LineSpacing="4" IsEnabled="{Binding !IsSaving}">
+          <CheckBox x:Name="RemoteBox" Content="Remote" IsChecked="{Binding Remote}" AutomationProperties.HelpText="{Binding #ModeHelp.Text}" />
+          <CheckBox x:Name="HybridBox" Content="Hybrid" IsChecked="{Binding Hybrid}" AutomationProperties.HelpText="{Binding #ModeHelp.Text}" />
+          <CheckBox x:Name="OnSiteBox" Content="On-site" IsChecked="{Binding OnSite}" AutomationProperties.HelpText="{Binding #ModeHelp.Text}" />
+        </WrapPanel>
+      </StackPanel>
+      <StackPanel Spacing="6">
         <TextBlock Classes="field" Text="Places" />
         <TextBlock x:Name="PlacesHelp" Classes="help" Text="For hybrid and on-site jobs, such as Columbus, OH." />
         <TextBox x:Name="PlacesBox" Classes="lines" Text="{Binding Places}" IsReadOnly="{Binding IsSaving}"
                  PlaceholderText="One per line" AutomationProperties.Name="Places" AutomationProperties.HelpText="{Binding #PlacesHelp.Text}" />
+      </StackPanel>
+      <StackPanel Spacing="6">
+        <TextBlock Classes="field" Text="Least pay" />
+        <WrapPanel ItemSpacing="8" LineSpacing="8">
+          <TextBox x:Name="AmountBox" Width="144" PlaceholderText="Amount" Text="{Binding PayAmount}" IsReadOnly="{Binding IsSaving}"
+                   AutomationProperties.Name="Least pay, amount" AutomationProperties.HelpText="Leave it empty if any pay is fine">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding SaveCommand}" />
+            </TextBox.KeyBindings>
+          </TextBox>
+          <TextBox x:Name="CurrencyBox" Width="72" Text="{Binding PayCurrency}" IsReadOnly="{Binding IsSaving}"
+                   AutomationProperties.Name="Least pay, currency" AutomationProperties.HelpText="Three letters, such as USD">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Enter" Command="{Binding SaveCommand}" />
+            </TextBox.KeyBindings>
+          </TextBox>
+          <ComboBox x:Name="PeriodChoice" Width="144" ItemsSource="{x:Static vm:ProfileForm.PeriodNames}" SelectedIndex="{Binding PayPeriod}" IsEnabled="{Binding !IsSaving}"
+                    AutomationProperties.Name="Least pay, period" AutomationProperties.HelpText="What the amount is for" />
+        </WrapPanel>
       </StackPanel>
       <StackPanel Spacing="8">
         <WrapPanel ItemSpacing="8" LineSpacing="8">
