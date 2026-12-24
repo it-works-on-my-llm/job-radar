@@ -8,7 +8,7 @@ public sealed class UsingGuideTests
     [Fact]
     public void TheRulesExampleIsValidAndLeavesOutTheCompany()
     {
-        const string Before = "\"knockouts\": [],";
+        const string Before = "\"knockouts\": [";
         var guide = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "using.md")).ReplaceLineEndings("\n");
         var starter = Encoding.UTF8.GetString(DefaultRuleSet.Document);
         Assert.Single(Regex.Matches(starter, Regex.Escape(Before)));

@@ -64,7 +64,7 @@ internal sealed class HostedWindow : IAsyncDisposable
         return hosted;
     }
 
-    /// <summary>A posting as a run of the board would bring it in. Remote (1) scores 71 under the starter rules, hybrid (2) 63.5.</summary>
+    /// <summary>A posting as a run of the board would bring it in. New, it scores 92 under the starter rules with nothing set in the profile.</summary>
     public static IncomingPosting Posting(int job, DateTimeOffset at, int workplace = 1) => new(
         SeenKey.Compute("greenhouse", Board, $"{job}"), $"{job}", "Widget Engineer", $"https://jobs.example.com/{job}", null, null,
         new PostingFields("Widget Engineer", null, null, null, null, "Example Co", null, null, workplace, null, null, null, null, null, null, at.ToUnixTimeSeconds(), null, null, null));
@@ -77,8 +77,8 @@ internal sealed class HostedWindow : IAsyncDisposable
         await postings.IngestAsync(board, [.. jobs.Select(job => Posting(job, now))], false, now);
     };
 
-    /// <summary>Answers the board's fetches with whatever <paramref name="jobs"/> returns at the time: job ids and their locations.</summary>
-    public void Lists(Func<IEnumerable<(int Id, string Location)>> jobs) =>
+    /// <summary>Answers the board's fetches with whatever <paramref name="jobs"/> returns at the time: job ids and how many hours ago each was published.</summary>
+    public void Lists(Func<IEnumerable<(int Id, int HoursOld)>> jobs) =>
         Stub.On($"https://boards-api.greenhouse.io/v1/boards/{Board}/jobs?content=true", _ => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent(
@@ -87,7 +87,7 @@ internal sealed class HostedWindow : IAsyncDisposable
                     ["jobs"] = new JsonArray([.. jobs().Select(job => new JsonObject
                     {
                         ["id"] = job.Id, ["title"] = "Widget Engineer", ["absolute_url"] = $"https://jobs.example.com/{job.Id}",
-                        ["location"] = new JsonObject { ["name"] = job.Location }, ["company_name"] = "Example Co", ["first_published"] = Time.GetUtcNow().ToString("O"),
+                        ["location"] = new JsonObject { ["name"] = "Remote" }, ["company_name"] = "Example Co", ["first_published"] = Time.GetUtcNow().AddHours(-job.HoursOld).ToString("O"),
                     })]),
                 }.ToJsonString(), Encoding.UTF8, "application/json"),
         });

@@ -12,25 +12,41 @@
       ]
     }
   ],
-  "knockouts": [],
+  "knockouts": [
+    { "type": "titleMatch", "id": "other-job", "atLeast": "partial", "reason": "It's another kind of job" },
+    { "type": "avoidTitles", "id": "avoided-title", "reason": "Its title has something you want to avoid" },
+    { "type": "levelRange", "id": "other-level", "stepsAbove": 1, "stepsBelow": 0, "reason": "It's at another level" },
+    { "type": "workModes", "id": "other-mode", "reason": "You'd work in a way you don't want" },
+    { "type": "places", "id": "other-place", "reason": "It's not in a place you want" }
+  ],
   "factors": [
     {
-      "type": "age", "id": "fresh", "maxPoints": 40,
+      "type": "titleMatch", "id": "title", "maxPoints": 30,
+      "value": { "fn": "table", "values": { "strong": 1, "partial": 0.5, "none": 0 }, "default": 0 },
+      "missing": { "policy": "neutral", "value": 0.5 }
+    },
+    {
+      "type": "levelFit", "id": "level", "maxPoints": 20,
+      "value": { "fn": "piecewiseLinear", "points": [[-1, 0], [0, 1], [1, 0.3], [2, 0]] },
+      "missing": { "policy": "neutral", "value": 0.6 }
+    },
+    {
+      "type": "age", "id": "fresh", "maxPoints": 15,
       "value": { "fn": "decay", "shape": "exp", "origin": 0, "offset": 6, "scale": 48, "decay": 0.5 },
       "missing": { "policy": "neutral" }
     },
     {
-      "type": "workMode", "id": "mode", "maxPoints": 25,
-      "value": { "fn": "table", "values": { "remote": 1, "hybrid": 0.7, "onsite": 0.4, "unknown": 0.5 }, "default": 0.5 },
-      "missing": { "policy": "neutral" }
+      "type": "wantedWorkMode", "id": "mode", "maxPoints": 15,
+      "value": { "fn": "table", "values": { "wanted": 1, "unknown": 0.6, "other": 0 }, "default": 0 },
+      "missing": { "policy": "neutral", "value": 0.6 }
     },
     {
-      "type": "salary", "id": "pay", "maxPoints": 15, "currency": "USD", "bound": "mid",
-      "value": { "fn": "piecewiseLinear", "points": [[40000, 0], [80000, 0.6], [150000, 1]] },
-      "missing": { "policy": "neutral" }
+      "type": "payAgainstMinimum", "id": "pay", "maxPoints": 12, "bound": "mid",
+      "value": { "fn": "piecewiseLinear", "points": [[0.8, 0], [1, 0.7], [1.2, 1]] },
+      "missing": { "policy": "neutral", "value": 0.5 }
     },
     {
-      "type": "textConcepts", "id": "benefits", "maxPoints": 20, "concepts": ["pay-and-benefits"], "fieldWeights": { "title": 1, "description": 1 },
+      "type": "textConcepts", "id": "benefits", "maxPoints": 8, "concepts": ["pay-and-benefits"], "fieldWeights": { "title": 1, "description": 1 },
       "value": { "fn": "saturation", "k": 2 },
       "missing": { "policy": "neutral" }
     }

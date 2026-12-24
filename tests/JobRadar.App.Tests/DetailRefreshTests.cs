@@ -53,8 +53,8 @@ public sealed class DetailRefreshTests
         await Open(hosted);
         Assert.Equal("Curated", hosted.Window.DetailVerdict.Text);
 
-        await hosted.Host.SetThresholdAsync(90, Ct);
-        await HostedWindow.Until(() => hosted.Window.DetailVerdict.Text == "19 points below Curated");
+        await hosted.Host.SetThresholdAsync(95, Ct);
+        await HostedWindow.Until(() => hosted.Window.DetailVerdict.Text == "3 points below Curated");
 
         var posting = HostedWindow.Posting(1, hosted.Time.GetUtcNow()) with { DescriptionHash = new byte[16], DescriptionData = Describe(1, "Changed") };
         await (hosted.Host.Postings?.IngestAsync(1, [posting], false, hosted.Time.GetUtcNow(), cancellationToken: Ct) ?? throw new InvalidOperationException("Not started."));

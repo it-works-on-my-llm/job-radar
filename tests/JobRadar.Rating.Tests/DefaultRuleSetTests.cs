@@ -5,31 +5,97 @@ using Microsoft.Data.Sqlite;
 
 namespace JobRadar.Rating.Tests;
 
-// The starter rules on synthetic postings, worked by hand. Factors in order: fresh (age, 40: full for 6 hours, then
-// halving every 48), mode (workMode, 25), pay (salary, 15: USD mid on [[40000, 0], [80000, 0.6], [150000, 1]]) and
-// benefits (textConcepts, 20: x/(x + 2) over title and description matches). Missing data is neutral: 0.5, or 0.4 for pay.
+// The starter rules on made-up people and postings, every point worked by hand.
 public sealed class DefaultRuleSetTests
 {
     private static readonly DateTimeOffset _asOf = new(2026, 12, 20, 12, 0, 0, TimeSpan.Zero);
 
-    // A remote posting just published with no salary and no benefit terms; each case changes what it tests.
-    private static readonly ScoringInput _base = new("Software Engineer", "Build and ship things.", null, "remote", null, null, null, null, _asOf);
+    // Seven made-up people. Points in order: title 30 (strong 1, partial 0.5), level 20 (1 inside the range, 0.3 one step
+    // above, 0.6 unknown), fresh 15 (full for 6 hours, then halving every 48: 7.5 at 54 h, 3.75 at 102 h), mode 15 (1
+    // wanted, 0.6 unknown), pay 12 (0.7 at the minimum, 1 from 1.2 times it, 0.5 unknown) and benefits 8 (x / (x + 2) for x
+    // mentions). A part whose profile field isn't set gets all its points.
+    private static readonly Dictionary<string, ProfileDocument> _people = new()
+    {
+        ["operations analyst"] = new(1, ["Operations Analyst"], Levels: new("junior", "mid"), WorkModes: ["remote", "hybrid"], Places: ["Springfield, IL"], Pay: new(60_000, "USD", "year")),
+        ["staff software engineer"] = new(1, ["Staff Software Engineer"], Levels: new("senior", "lead"), WorkModes: ["remote"]),
+        ["registered nurse"] = new(1, ["RN"], WorkModes: ["onsite"], Places: ["Springfield"], Pay: new(40, "USD", "hour")),
+        ["marketing director"] = new(1, ["Marketing Director", "VP Marketing", "Chief Marketing Officer"], Levels: new("director", "vp")),
+        ["new graduate developer"] = new(1, ["Software Developer", "Software Engineer"], Levels: new("intern", "junior")),
+        ["teacher changing careers"] = new(1, ["Math Teacher", "Instructional Designer"], ["substitute"], new("junior", "mid")),
+        ["empty profile"] = new(1),
+    };
 
-    // The eight golden cases, in the golden file's order.
-    private static readonly (string Name, ScoringInput Input)[] _cases =
+    // A posting published just now that gives nothing but its title; each case adds what it tests.
+    private static readonly ScoringInput _base = new("", "", null, null, null, null, null, null, _asOf);
+
+    private static readonly (string Person, string Case, ScoringInput Posting, double[] Points, string? Knockout)[] _cases =
     [
-        ("remote-paid-benefits", _base with
-        {
-            EffectiveAt = _asOf.AddHours(-3), SalaryMin = 10_000_000, SalaryMax = 14_000_000, SalaryCurrency = "USD", SalaryPeriod = "year",
-            Description = "Benefits include health insurance and paid time off.",
-        }),
-        ("two-days-hybrid", _base with { EffectiveAt = _asOf.AddHours(-54), Workplace = "hybrid" }),
-        ("fresh-onsite", _base with { Workplace = "onsite" }),
-        ("fresh-hybrid", _base with { Workplace = "hybrid" }),
-        ("salary-in-eur", _base with { SalaryMin = 10_000_000, SalaryMax = 14_000_000, SalaryCurrency = "EUR", SalaryPeriod = "year" }),
-        ("hourly-usd", _base with { SalaryMin = 5_000, SalaryCurrency = "USD", SalaryPeriod = "hour" }),
-        ("no-workplace", _base with { Workplace = null }),
-        ("benefits-repeated", _base with { Title = "Software Engineer, PTO", Description = "Paid Time Off from day one. Paid Time Off grows with tenure." }),
+        // Mid is in the range. $66,000 is 1.1 × the minimum: 0.85 × 12 = 10.2. Two mentions: 2/4 × 8 = 4. 94.2.
+        ("operations analyst", "suitable", _base with { Title = "Business Operations Analyst II", Workplace = "hybrid", Locations = ["Springfield, IL"], EffectiveAt = _asOf.AddHours(-3), SalaryMin = 6_000_000, SalaryMax = 7_200_000, SalaryCurrency = "USD", SalaryPeriod = "year", Description = "Health insurance and paid time off." }, [30, 20, 15, 15, 10.2, 4], null),
+        // No shared word but the level: title 0. $150,000 is 2.5 × the minimum: 12.
+        ("operations analyst", "wrong kind", _base with { Title = "Software Engineer II", Workplace = "remote", SalaryMin = 15_000_000, SalaryCurrency = "USD", SalaryPeriod = "year" }, [0, 20, 15, 15, 12, 0], "other-job"),
+        // Lead is two steps above mid: 0. No pay: 6.
+        ("operations analyst", "wrong level", _base with { Title = "Lead Operations Analyst", Workplace = "remote" }, [30, 0, 15, 15, 6, 0], "other-level"),
+        // Senior is one step above: 0.3 × 20 = 6. 54 h: 7.5. Euros can't be compared with dollars: 6. 64.5.
+        ("operations analyst", "one step above", _base with { Title = "Senior Operations Analyst", Workplace = "remote", EffectiveAt = _asOf.AddHours(-54), SalaryMin = 9_000_000, SalaryCurrency = "EUR", SalaryPeriod = "year" }, [30, 6, 7.5, 15, 6, 0], null),
+        // Level, mode and pay unknown: 12, 9 and 6. 72.
+        ("operations analyst", "few details", _base with { Title = "Operations Analyst" }, [30, 12, 15, 9, 6, 0], null),
+        ("operations analyst", "another city", _base with { Title = "Operations Analyst", Workplace = "hybrid", Locations = ["Shelbyville"] }, [30, 12, 15, 15, 6, 0], "other-place"),
+        // The same place written out, and a city of the same name in another state.
+        ("operations analyst", "state written out", _base with { Title = "Operations Analyst", Workplace = "hybrid", Locations = ["Springfield, Illinois"] }, [30, 12, 15, 15, 6, 0], null),
+        ("operations analyst", "another state", _base with { Title = "Operations Analyst", Workplace = "hybrid", Locations = ["Springfield, MA"] }, [30, 12, 15, 15, 6, 0], "other-place"),
+        ("operations analyst", "on-site", _base with { Title = "Operations Analyst", Workplace = "onsite", Locations = ["Springfield"] }, [30, 12, 15, 0, 6, 0], "other-mode"),
+
+        // No minimum pay set: 12. "PTO" in the title and twice in the text: 3/5 × 8 = 4.8. 96.8.
+        ("staff software engineer", "suitable", _base with { Title = "Staff Software Engineer, Platform (PTO)", Workplace = "remote", Description = "PTO from day one. More PTO with tenure." }, [30, 20, 15, 15, 12, 4.8], null),
+        // "Engineer" alone is only the role word: title 0.
+        ("staff software engineer", "wrong kind", _base with { Title = "Senior Mechanical Engineer", Workplace = "remote", SalaryMin = 25_000_000, SalaryCurrency = "USD", SalaryPeriod = "year" }, [0, 20, 15, 15, 12, 0], "other-job"),
+        // Junior is two steps below senior: 0.
+        ("staff software engineer", "wrong level", _base with { Title = "Junior Software Engineer", Workplace = "remote" }, [30, 0, 15, 15, 12, 0], "other-level"),
+        // Principal is one step above lead: 6. 78.
+        ("staff software engineer", "one step above", _base with { Title = "Principal Software Engineer", Workplace = "remote" }, [30, 6, 15, 15, 12, 0], null),
+        ("staff software engineer", "few details", _base with { Title = "Software Engineer" }, [30, 12, 15, 9, 12, 0], null),
+        ("staff software engineer", "hybrid", _base with { Title = "Senior Software Engineer", Workplace = "hybrid" }, [30, 20, 15, 0, 12, 0], "other-mode"),
+
+        // No levels set: 20. $44 to $52 an hour is $48, 1.2 × the minimum: 12. One mention: 1/3 × 8 = 2.67. 94.67.
+        ("registered nurse", "suitable", _base with { Title = "Registered Nurse - ICU", Workplace = "onsite", Locations = ["Springfield"], SalaryMin = 4_400, SalaryMax = 5_200, SalaryCurrency = "USD", SalaryPeriod = "hour", Description = "Pension from your first day." }, [30, 20, 15, 15, 12, 2.67], null),
+        ("registered nurse", "wrong kind", _base with { Title = "Physical Therapist", Workplace = "onsite", Locations = ["Springfield"], SalaryMin = 7_000, SalaryCurrency = "USD", SalaryPeriod = "hour" }, [0, 20, 15, 15, 12, 0], "other-job"),
+        // No levels wanted, so no level is wrong. $36 is 0.9 × the minimum: 0.35 × 12 = 4.2. 84.2.
+        ("registered nurse", "a higher level", _base with { Title = "Lead Registered Nurse", Workplace = "onsite", Locations = ["Springfield"], SalaryMin = 3_600, SalaryCurrency = "USD", SalaryPeriod = "hour" }, [30, 20, 15, 15, 4.2, 0], null),
+        ("registered nurse", "few details", _base with { Title = "RN" }, [30, 20, 15, 9, 6, 0], null),
+        ("registered nurse", "another city", _base with { Title = "RN", Workplace = "onsite", Locations = ["Shelbyville"] }, [30, 20, 15, 15, 6, 0], "other-place"),
+        // "Manager" is the role word, so partial: 15. 63.5.
+        ("registered nurse", "related job", _base with { Title = "RN Case Manager", Workplace = "onsite", Locations = ["Springfield"], EffectiveAt = _asOf.AddHours(-54) }, [15, 20, 7.5, 15, 6, 0], null),
+
+        // Neither work modes nor pay set: 15 and 12.
+        ("marketing director", "suitable", _base with { Title = "Director of Marketing", Workplace = "hybrid", Description = "Dental insurance, parental leave." }, [30, 20, 15, 15, 12, 4], null),
+        ("marketing director", "wrong kind", _base with { Title = "Director of Engineering", Workplace = "remote", SalaryMin = 25_000_000, SalaryCurrency = "USD", SalaryPeriod = "year" }, [0, 20, 15, 15, 12, 0], "other-job"),
+        // An intern, whatever else the title names: five steps below.
+        ("marketing director", "wrong level", _base with { Title = "Marketing Director Intern", Workplace = "onsite" }, [30, 0, 15, 15, 12, 0], "other-level"),
+        ("marketing director", "one step above", _base with { Title = "Chief Marketing Officer", Workplace = "remote" }, [30, 6, 15, 15, 12, 0], null),
+        ("marketing director", "few details", _base with { Title = "VP, Marketing" }, [30, 20, 15, 15, 12, 0], null),
+        // The director is who the job is for, so not even partial, and it has no level of its own.
+        ("marketing director", "someone's assistant", _base with { Title = "Assistant to the Marketing Director" }, [0, 12, 15, 15, 12, 0], "other-job"),
+
+        ("new graduate developer", "suitable", _base with { Title = "Graduate Software Engineer", Workplace = "hybrid", Description = "Learning budget and stock options." }, [30, 20, 15, 15, 12, 4], null),
+        ("new graduate developer", "wrong kind", _base with { Title = "Junior Accountant", Workplace = "remote", SalaryMin = 12_000_000, SalaryCurrency = "USD", SalaryPeriod = "year" }, [0, 20, 15, 15, 12, 0], "other-job"),
+        // Senior is two steps above junior: 0.
+        ("new graduate developer", "wrong level", _base with { Title = "Senior Software Engineer", Workplace = "remote" }, [30, 0, 15, 15, 12, 0], "other-level"),
+        ("new graduate developer", "one step above", _base with { Title = "Software Engineer II", Workplace = "remote" }, [30, 6, 15, 15, 12, 0], null),
+        ("new graduate developer", "few details", _base with { Title = "Software Developer" }, [30, 12, 15, 15, 12, 0], null),
+
+        // No level in the title: 12. 102 h: 3.75. 72.75.
+        ("teacher changing careers", "suitable, old job", _base with { Title = "Math Teacher, Middle School", Workplace = "onsite", EffectiveAt = _asOf.AddHours(-102) }, [30, 12, 3.75, 15, 12, 0], null),
+        ("teacher changing careers", "suitable, new job", _base with { Title = "Junior Instructional Designer", Workplace = "remote" }, [30, 20, 15, 15, 12, 0], null),
+        ("teacher changing careers", "wrong kind", _base with { Title = "Science Teacher", Workplace = "onsite", SalaryMin = 9_500_000, SalaryCurrency = "USD", SalaryPeriod = "year" }, [0, 12, 15, 15, 12, 0], "other-job"),
+        ("teacher changing careers", "wrong level", _base with { Title = "Lead Instructional Designer", Workplace = "remote" }, [30, 0, 15, 15, 12, 0], "other-level"),
+        ("teacher changing careers", "one step above", _base with { Title = "Senior Instructional Designer", Workplace = "remote" }, [30, 6, 15, 15, 12, 0], null),
+        ("teacher changing careers", "few details", _base with { Title = "Instructional Designer" }, [30, 12, 15, 15, 12, 0], null),
+        ("teacher changing careers", "avoided", _base with { Title = "Substitute Math Teacher", Workplace = "onsite" }, [30, 12, 15, 15, 12, 0], "avoided-title"),
+
+        // Everything but the 8 for benefits, whatever the posting says: 92.
+        ("empty profile", "anything", _base with { Title = "Chief Financial Officer", Workplace = "onsite", Locations = ["Shelbyville"], SalaryMin = 100_000, SalaryCurrency = "USD", SalaryPeriod = "year" }, [30, 20, 15, 15, 12, 0], null),
+        ("empty profile", "few details", _base with { Title = "***", EffectiveAt = null }, [30, 20, 7.5, 15, 12, 0], null),
     ];
 
     private static readonly Lazy<ScoringPlan> _plan = new(() => ScoringPlan.Compile(DefaultRuleSet.Load()));
@@ -42,38 +108,38 @@ public sealed class DefaultRuleSetTests
         Assert.Equal(("Starter", 60.0, 100.0), (rules.Name, rules.Threshold ?? 0, rules.Factors?.Sum(f => f?.MaxPoints ?? 0) ?? 0));
     }
 
+    public static TheoryData<int> Cases => [.. Enumerable.Range(0, _cases.Length)];
+
     [Theory]
-    // 3 h is inside the 6 h offset: 40. Remote 25. Mid 120,000: 0.6 + 0.4 × 40,000/70,000 = 0.828571, × 15 = 12.43.
-    // Two terms in the description: 2/(2 + 2) × 20 = 10. 87.43, Curated.
-    [InlineData(0, new double[] { 40, 25, 12.43, 10 }, 87.43, true, 0)]
-    // 54 h is one scale past the offset: 20. Hybrid 0.7 × 25 = 17.5. No salary: 0.4 × 15 = 6. No terms: 0. 43.5, gap 16.5.
-    [InlineData(1, new double[] { 20, 17.5, 6, 0 }, 43.5, false, 16.5)]
-    // Onsite 0.4 × 25 = 10: 40 + 10 + 6 = 56, gap 4.
-    [InlineData(2, new double[] { 40, 10, 6, 0 }, 56, false, 4)]
-    // Hybrid 17.5: 40 + 17.5 + 6 = 63.5, Curated.
-    [InlineData(3, new double[] { 40, 17.5, 6, 0 }, 63.5, true, 0)]
-    // EUR isn't the factor's currency, so pay is missing: 6. 40 + 25 + 6 = 71.
-    [InlineData(4, new double[] { 40, 25, 6, 0 }, 71, true, 0)]
-    // $50 an hour × 2080 = 104,000 a year: 0.6 + 0.4 × 24,000/70,000 = 0.737143, × 15 = 11.06. 40 + 25 + 11.06 = 76.06.
-    [InlineData(5, new double[] { 40, 25, 11.06, 0 }, 76.06, true, 0)]
-    // No workplace extracted: neutral 0.5 × 25 = 12.5. 40 + 12.5 + 6 = 58.5, gap 1.5.
-    [InlineData(6, new double[] { 40, 12.5, 6, 0 }, 58.5, false, 1.5)]
-    // "PTO" in the title (weight 1) and "Paid Time Off" twice in the description (1 each): x = 3, 3/5 × 20 = 12.
-    // 40 + 25 + 6 + 12 = 83.
-    [InlineData(7, new double[] { 40, 25, 6, 12 }, 83, true, 0)]
-    public void GoldenCases(int index, double[] points, double score, bool curated, double gap)
+    [MemberData(nameof(Cases))]
+    public void EveryPersonGetsTheirPostings(int index)
     {
-        var result = Score(_cases[index].Input);
+        var (person, name, _, points, knockout) = _cases[index];
+        var result = Score(index);
+        var score = knockout is null ? points.Sum() : 0;
+
         Assert.Equal(points, result.Factors.Select(f => Math.Round(f.Points, 2, MidpointRounding.AwayFromZero)));
-        Assert.Equal((score, curated, gap), (result.Score, result.Curated, result.Gap));
+        Assert.Equal((person, name, knockout), (person, name, result.Knockouts.SingleOrDefault()?.Id));
+        Assert.Equal((Math.Round(score, 2), knockout is not null, score >= 60), (result.Score, result.Excluded, result.Curated));
     }
 
     [Fact]
-    public void MissingInputsAreMarked()
+    public void AnEmptyProfileExcludesNothing() =>
+        Assert.All(_cases, c =>
+        {
+            var result = Scorer.Score(_plan.Value, CompiledProfile.Empty, c.Posting, _asOf);
+            Assert.Empty(result.Knockouts);
+            Assert.Equal(["title", "level", "mode", "pay"], result.Factors.Where(f => f.NotSet && f.Lost == 0).Select(f => f.Id));
+        });
+
+    [Fact]
+    public void MissingDetailsAreMarked()
     {
-        Assert.Equal([false, false, true, false], Score(_cases[4].Input).Factors.Select(f => f.Missing));
-        Assert.Equal([false, true, true, false], Score(_cases[6].Input).Factors.Select(f => f.Missing));
-        Assert.Equal(3, Score(_cases[7].Input).Factors[3].Evidence.Matches.Count);
+        IEnumerable<string> Missing(string person, string name) =>
+            Score(Array.FindIndex(_cases, c => (c.Person, c.Case) == (person, name))).Factors.Where(f => f.Missing).Select(f => f.Id);
+        Assert.Equal(["level", "pay"], Missing("operations analyst", "few details"));
+        Assert.Equal(["pay"], Missing("operations analyst", "one step above"));
+        Assert.Equal(["fresh"], Missing("empty profile", "few details"));
     }
 
     [Fact]
@@ -83,7 +149,7 @@ public sealed class DefaultRuleSetTests
         var actual = new StringBuilder("{\n");
         for (var i = 0; i < _cases.Length; i++)
         {
-            actual.Append("  \"").Append(_cases[i].Name).Append("\": ").Append(Encoding.UTF8.GetString(ScoreExplanation.Encode(Score(_cases[i].Input))))
+            actual.Append("  \"").Append(_cases[i].Person).Append(": ").Append(_cases[i].Case).Append("\": ").Append(Encoding.UTF8.GetString(ScoreExplanation.Encode(Score(i))))
                 .Append(i < _cases.Length - 1 ? ",\n" : "\n");
         }
 
@@ -124,7 +190,8 @@ public sealed class DefaultRuleSetTests
         Assert.Equal(("Mine", 1L), (db.Scores.GetActiveRuleSet()?.Name, db.Count()));
     }
 
-    private static ScoreResult Score(ScoringInput input) => Scorer.Score(_plan.Value, CompiledProfile.Empty, input, _asOf);
+    private static ScoreResult Score(int index) =>
+        Scorer.Score(_plan.Value, CompiledProfile.Compile(_people[_cases[index].Person]), _cases[index].Posting, _asOf);
 
     // A migrated database in a fresh temp folder, deleted on dispose.
     private sealed class TempStore(string folder, WriterService writer, DatabaseReader reader) : IAsyncDisposable

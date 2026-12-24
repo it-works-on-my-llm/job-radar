@@ -4,8 +4,9 @@ using JobRadar.Data;
 namespace JobRadar.Rating;
 
 /// <summary>
-/// The starter rule set shipped with the app (Defaults/default-rules.json, embedded): fresh postings, remote or hybrid
-/// work, a disclosed USD salary and named pay and benefits, with a Curated threshold of 60.
+/// The starter rule set shipped with the app (Defaults/default-rules.json, embedded): leaves out postings that don't fit
+/// the profile's titles, level, work modes or places, and scores the rest by how well they fit those and its pay, how new
+/// they are and the pay and benefits they mention, with a Curated threshold of 60.
 /// </summary>
 public static class DefaultRuleSet
 {

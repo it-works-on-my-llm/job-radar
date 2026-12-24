@@ -92,28 +92,40 @@ S and D work while the list is focused. On a Mac, use Control for these keys, no
 
 ## How scores work
 
-A score is the sum of four parts, up to 100 points. Job Radar starts with these rules:
+Job Radar's starting rules compare each posting with what you're looking for. First they leave out
+postings that don't fit: another kind of job, a title to avoid, a level below yours or more than one
+step above it, or a work mode or place you don't want. A posting that doesn't mention one of these is
+never left out for it.
+
+The rest get a score, the sum of six parts, up to 100 points:
 
 | Part | Points | What it looks at |
 |---|---|---|
-| `fresh` | up to 40 | How new the posting is. It gets all 40 for the first 6 hours, then loses half of what's left every two days. |
-| `mode` | up to 25 | Where you'd work: 25 for remote, 17.5 for hybrid, 10 for on-site. |
-| `benefits` | up to 20 | How often it mentions pay ranges and benefits, such as "health insurance" or "parental leave". Two mentions get 10 points, and more get closer to 20. |
-| `pay` | up to 15 | Yearly pay in US dollars: 0 points up to $40,000, 9 at $80,000 and all 15 from $150,000. |
+| `title` | up to 30 | How well its title fits a job you want: 30 when it's the same job, 15 when it's a related one. The order of the words, plurals and common short forms such as "RN" don't matter. |
+| `level` | up to 20 | 20 for a level you want, 6 for one step above it. |
+| `fresh` | up to 15 | How new the posting is. It gets all 15 for the first 6 hours, then loses half of what's left every two days. |
+| `mode` | up to 15 | 15 when it's remote, hybrid or on-site as you want. |
+| `pay` | up to 12 | How the middle of its pay range compares with the least you want: 8.4 when it's the same, all 12 from 20% above it, and 0 from 20% below it. |
+| `benefits` | up to 8 | How often it mentions pay ranges and benefits, such as "health insurance" or "parental leave". Two mentions get 4 points, and more get closer to 8. |
 
-If a posting doesn't give its date, Job Radar counts from when it
-first found it. If it doesn't give its workplace or pay, that part
-gets a middle value instead of zero: 12.5 for `mode` and 6 for
-`pay`. Pay in another currency also gets 6. A posting that mentions
-no benefits gets 0 for `benefits`.
+If a posting doesn't give a detail, that part gets a middle value instead of zero: 12 for `level`, 9
+for `mode` and 6 for `pay`. Pay in another currency also gets 6. If it doesn't give its date, Job
+Radar counts from when it first found it. A posting that mentions no benefits gets 0 for `benefits`.
 
-Scores change as postings get older, so a posting can drop out of Curated after a few days.
+### Say what you're looking for
+
+Open the **Profile** tab, fill in what matters to you and press **Save**. Job Radar then scores every
+posting again and says how many are Curated. If that's too few, add more job titles or remove a limit.
+
+Everything there is optional, and an empty field means anything is fine: it leaves nothing out, and
+its part of the score gives every posting all its points. With nothing filled in, every posting scores
+at least 77, so it's in Curated.
 
 ### Change the threshold
 
 The threshold is the score a posting needs to be Curated. It starts at 60. If Curated shows too much,
-raise it; if it shows too little, lower it. Go to **Settings**, change **Curated threshold** and press
-**Save**.
+raise it; if it shows too little, lower it. Go to **Settings**, change **Curated
+threshold** and press **Save**.
 
 ### Change the rules
 
@@ -123,7 +135,7 @@ start with: leaving out a company you're not interested in.
 1. Find this line:
 
    ```
-   "knockouts": [],
+   "knockouts": [
    ```
 
 2. Replace it with this, using the company's name as it appears on its postings:
@@ -135,8 +147,7 @@ start with: leaving out a company you're not interested in.
        "id": "not-for-me",
        "companies": ["Example Co"],
        "reason": "Not a company I want to work for"
-     }
-   ],
+     },
    ```
 
 3. Press **Save rules**.
@@ -145,7 +156,7 @@ Job Radar checks the rules before it saves them. If something's wrong, it lists 
 your old rules running. Once saved, every posting is scored again. In this example, Example Co's
 postings get a score of 0, show **Excluded** in All and never appear in Curated.
 
-You can also change how much each part counts, by changing its `maxPoints`. The four numbers must
+You can also change how much each part counts, by changing its `maxPoints`. The six numbers must
 still add up to 100.
 
 **To get the original rules back**, press **Load starter rules** and then **Save rules**.

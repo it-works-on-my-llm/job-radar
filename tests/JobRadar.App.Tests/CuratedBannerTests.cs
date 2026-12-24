@@ -8,8 +8,6 @@ namespace JobRadar.App.Tests;
 [Collection(typeof(KeyboardFocusTests))]
 public sealed class CuratedBannerTests
 {
-    private const string Remote = "Remote";
-
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [AvaloniaFact]
@@ -17,19 +15,20 @@ public sealed class CuratedBannerTests
     {
         await using var hosted = await HostedWindow.StartAsync();
         var (window, model) = (hosted.Window, hosted.Model);
-        List<(int, string)> jobs = [(1, Remote), (2, "Springfield")];
+        List<(int, int)> jobs = [(1, 0), (2, 54)];
         hosted.Lists(() => jobs);
         Assert.False(window.CuratedBanner.IsVisible);
         window.SearchBox.Focus();
 
-        // One of the two is Curated.
+        // One of the two is Curated: a new posting scores 92, and one from 54 hours ago 84.5.
+        await hosted.Host.SetThresholdAsync(90, Ct);
         var board = (await hosted.Host.AddBoardAsync(HostedWindow.Board, "greenhouse", Ct)).SourceId ?? 0;
         await HostedWindow.Until(() => window.CuratedBanner.IsVisible);
         Assert.Equal(("1 new Curated posting", true), (window.CuratedBannerText.Text, window.SearchBox.IsFocused));
         Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(window.CuratedBannerText));
 
         // The first is listed again, which counts nothing twice.
-        jobs = [.. jobs, (3, Remote), (4, Remote)];
+        jobs = [.. jobs, (3, 0), (4, 0)];
         Assert.True(hosted.Host.FetchNow(board));
         await HostedWindow.Until(() => window.CuratedBannerText.Text == "3 new Curated postings");
         model.OnPostingsChanged([.. (hosted.Host.Views?.ListPostings(PostingView.Curated) ?? []).Select(p => p.Id)]);
@@ -58,10 +57,10 @@ public sealed class CuratedBannerTests
             await postings.SetDismissedAsync(HostedWindow.Posting(2, old).SeenKey, true, Ct);
         });
         var (window, model) = (hosted.Window, hosted.Model);
-        hosted.Lists(() => [(1, Remote), (2, Remote)]);
+        hosted.Lists(() => [(1, 0), (2, 0)]);
 
-        // Age counts from the first sighting, so a repost of an old posting scores 31 under the starter rules.
-        await hosted.Host.SetThresholdAsync(30, Ct);
+        // Age counts from the first sighting, so a repost of an old posting scores 77 under the starter rules.
+        await hosted.Host.SetThresholdAsync(76, Ct);
         await hosted.Host.SetBoardEnabledAsync(board, true, Ct);
         await HostedWindow.Until(() => window.CuratedBanner.IsVisible);
         Assert.Equal("1 new Curated posting", window.CuratedBannerText.Text);
@@ -81,7 +80,7 @@ public sealed class CuratedBannerTests
         host.PostingsChanged += (_, _) => Interlocked.Increment(ref changes);
 
         // Out of Curated, then back in, and then an hourly rescore while it's Curated.
-        await host.SetThresholdAsync(90, Ct);
+        await host.SetThresholdAsync(95, Ct);
         await host.SetThresholdAsync(20, Ct);
         hosted.Time.Advance(AppHost.HourlyInterval);
         await host.LastHourlyRun;
