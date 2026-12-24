@@ -56,7 +56,9 @@ public sealed class TitleMatcher
     /// <summary>
     /// Strong when the title has every wanted word and one of its role words is wanted. Partial when none of its role
     /// words is, or when it has every wanted word except the one naming the wanted job; both need at least two matching
-    /// words, so one shared word never counts. The best fit wins, then the first in the list.
+    /// words, so one shared word never counts. Words after a "to" that names whom the job is for only count for a strong
+    /// match: "Assistant to the Marketing Director" isn't a marketing director's job. The best fit wins, then the first
+    /// in the list.
     /// </summary>
     public TitleMatch Match(string title)
     {
@@ -96,11 +98,11 @@ public sealed class TitleMatcher
         if (wanted.Words.Keys.All(posting.Words.ContainsKey))
         {
             return posting.Roles.Any(wanted.Words.ContainsKey) ? TitleFit.Strong
-                : wanted.Words.Count >= 2 ? TitleFit.Partial : TitleFit.None;
+                : wanted.Own.Count >= 2 && wanted.Words.Keys.All(posting.Own.Contains) ? TitleFit.Partial : TitleFit.None;
         }
 
         var others = wanted.Words.Keys.Where(w => w != wanted.Roles[0]).ToList();
-        return others.Count >= 2 && others.TrueForAll(posting.Words.ContainsKey) ? TitleFit.Partial : TitleFit.None;
+        return others.Count(wanted.Own.Contains) >= 2 && others.TrueForAll(posting.Own.Contains) ? TitleFit.Partial : TitleFit.None;
     }
 
     private static PreparedTitle Prepare(string title, LanguagePack pack)
@@ -122,7 +124,14 @@ public sealed class TitleMatcher
             words.TryAdd(word.Key, word.Folded);
         }
 
-        return new(words, [.. kept.Select(Role).OfType<string>()]);
+        return new(words, kept.SelectMany(Own).Select(w => w.Key).ToHashSet(StringComparer.Ordinal), [.. kept.Select(Role).OfType<string>()]);
+    }
+
+    /// <summary>A part up to a "to" that follows a word naming a job; what comes after says whom the job is for.</summary>
+    private static IEnumerable<Word> Own(List<Word> part)
+    {
+        var naming = part.FindIndex(w => w.NamesSomething);
+        return part.TakeWhile((word, i) => word is not { Folded: "to", EndsRole: true } || naming < 0 || i < naming);
     }
 
     /// <summary>The title's words in its parts, split at commas, brackets, slashes, bars, colons and spaced dashes.</summary>
@@ -177,16 +186,26 @@ public sealed class TitleMatcher
             : pieces.SelectMany(piece => pack.Expansions.TryGetValue(piece, out var words) ? words : [piece]).Select(w => new Word(w, EndsRole: false));
     }
 
-    /// <summary>A part without the words for levels that only modify a job, and without a ladder at its end ("Analyst II").</summary>
+    /// <summary>
+    /// A part without the words for levels that only modify a job, and without a ladder at its end ("Analyst II"). When
+    /// that takes out an intern word, a field left at the end becomes the job: "Software Engineering Intern" is a software
+    /// engineer.
+    /// </summary>
     private static List<Word> WithoutLevels(List<Word> part, LanguagePack pack)
     {
         var words = part.ConvertAll(w => w.Key);
-        var drop = TitleWords.MatchAliases(words, pack).Where(m => pack.LevelModifiers.Contains(m.Alias.Level))
-            .SelectMany(m => Enumerable.Range(m.Start, m.Length)).ToHashSet();
+        var levels = TitleWords.MatchAliases(words, pack).Where(m => pack.LevelModifiers.Contains(m.Alias.Level)).ToList();
+        var drop = levels.SelectMany(m => Enumerable.Range(m.Start, m.Length)).ToHashSet();
         var kept = part.Where((_, i) => !drop.Contains(i)).ToList();
         if (kept.Count > 0 && pack.Ladders.ContainsKey(kept[^1].Key))
         {
             kept.RemoveAt(kept.Count - 1);
+        }
+
+        var last = kept.FindLastIndex(w => !w.Folded.All(char.IsAsciiDigit));
+        if (last >= 0 && levels.Exists(m => m.Alias.Level == "intern") && pack.InternFields.TryGetValue(kept[last].Key, out var job))
+        {
+            kept[last] = new(job, EndsRole: false);
         }
 
         return kept;
@@ -207,8 +226,11 @@ public sealed class TitleMatcher
         return naming < 0 ? null : part.Skip(naming).TakeWhile(w => !w.EndsRole).Last(w => w.NamesSomething).Key;
     }
 
-    /// <summary>A title's words as compared, each with how it reads, and the word that names the job in each part that has one.</summary>
-    private sealed record PreparedTitle(OrderedDictionary<string, string> Words, IReadOnlyList<string> Roles);
+    /// <summary>
+    /// A title's words as compared, each with how it reads, those of them about this job rather than someone else's, and
+    /// the word that names the job in each part that has one.
+    /// </summary>
+    private sealed record PreparedTitle(OrderedDictionary<string, string> Words, IReadOnlySet<string> Own, IReadOnlyList<string> Roles);
 
     /// <summary>A folded word, and whether the job's name ends before it.</summary>
     private readonly record struct Word(string Folded, bool EndsRole)

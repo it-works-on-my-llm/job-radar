@@ -9,7 +9,8 @@ public sealed class ProfileFactorTests
 
     [Theory]
     [InlineData("Director of Marketing", 1)]
-    [InlineData("Assistant to the Marketing Director", 0.5)]
+    [InlineData("Marketing Director Recruiter", 0.5)]
+    [InlineData("Assistant to the Marketing Director", 0)]
     [InlineData("Marketing Coordinator", 0)]
     public void ATitleScoresByHowWellItFits(string title, double value)
     {

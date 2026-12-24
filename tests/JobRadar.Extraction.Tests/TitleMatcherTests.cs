@@ -56,9 +56,9 @@ public sealed class TitleMatcherTests
         Assert.Equal(["revenue", "operations"], partial.Matched);
         Assert.Equal(["analyst", "specialist"], partial.Differed);
 
-        var other = matcher.Match("Assistant to the Revenue Operations Analyst");
+        var other = matcher.Match("Revenue Operations Analyst Recruiter");
         Assert.Equal((TitleFit.Partial, 3), (other.Fit, other.Matched.Count));
-        Assert.Equal(["assistant"], other.Differed);
+        Assert.Equal(["recruiter"], other.Differed);
 
         // With several parts, the first one's role word is named.
         Assert.Equal(["analyst", "specialist"], matcher.Match("RevOps Specialist / Trainer").Differed);

@@ -13,6 +13,9 @@ operations	RevOps Manager	Revenue Operations Mgr.	strong
 operations	RevOps Manager	Rev-Ops Manager	strong
 operations	RevOps Manager	Office Manager	none
 operations	Executive Assistant	Executive Assistant to the CEO	strong
+operations	Executive Assistant	Executive Assistant to the Marketing Director	strong
+operations	Assistant to the Marketing Director	Assistant to the Marketing Director	strong
+operations	Assistant to the Marketing Director	Marketing Director	none
 operations	Operations Coordinator	Ops Coord	strong
 operations	Operations Coordinator	Coordinator, Field Operations	strong
 operations	Operations Coordinator	Operations Coordinator Trainee	strong
@@ -24,6 +27,11 @@ operations	Chief of Staff	Senior Chief of Staff	strong
 operations	Chief of Staff	Chief Financial Officer	none
 operations	Chief of Staff	Deputy Chief of Staff, Operations	strong
 software	Software Engineer	Software Engineering Manager	none
+software	Software Engineer	Software Engineering Intern	strong
+software	Software Engineer	Software Engineering Intern 2027	strong
+software	Software Engineer	Engineering Internship, Software	strong
+software	Software Engineering Intern	Software Engineer Intern	strong
+software	Software Developer	Software Development Intern	strong
 software	Software Engineer	Sales Engineer	none
 software	Software Engineer	Staff Software Engineer, Payments	strong
 software	Software Engineer	SWE III	strong
@@ -51,10 +59,13 @@ software	QA Engineer	Engineer	none
 software	UX Designer	User Experience Designer	strong
 software	UX Designer	Designer (UX)	strong
 software	UX Designer	UX Researcher	partial
+software	UX Designer	UX Design Intern	strong
 software	UX Designer	UI/UX Designer	strong
 software	UX Designer	Graphic Designer	none
 software	Data Engineer	Data Engineer: Platform	strong
 software	Data Engineer	Head of Data Engineering	none
+software	Data Analyst	Data Analytics Internship	strong
+software	Data Analyst	Data Analytics Manager	none
 sales	SDR	Sales Development Representative	strong
 sales	SDR	Sales Development Rep - Mid-Market	strong
 sales	SDR	Manager, Sales Development	partial
@@ -69,7 +80,7 @@ sales	VP Sales	Vice President of Sales	strong
 sales	VP Sales	VP, Marketing	none
 sales	VP Sales	VP of Sales	strong
 sales	VP Sales	Executive Vice President, Sales	strong
-sales	VP Sales	Assistant to the VP Sales	partial
+sales	VP Sales	Assistant to the VP Sales	none
 sales	Sales Manager	Regional Sales Manager	strong
 sales	Sales Manager	Manager | Inside Sales	strong
 sales	Sales Manager	Sales Associate	none
@@ -77,10 +88,14 @@ sales	Sales Operations Manager	Sales Ops Analyst	partial
 sales	GTM Analyst	GTM Analyst, EMEA	strong
 sales	GTM Analyst	Go-to-Market Analyst	strong
 sales	GTM Analyst	GTM Manager	partial
+sales	GTM Analyst	Go-to-Market Manager	partial
 sales	GTM Analyst	Market Analyst	none
 marketing	Marketing Director	Director of Marketing	strong
 marketing	Marketing Director	Senior Director, Marketing	strong
-marketing	Marketing Director	Executive Assistant to the Marketing Director	partial
+marketing	Marketing Director	Executive Assistant to the Marketing Director	none
+marketing	Marketing Director	Assistant to the Marketing Director	none
+marketing	Marketing Director	Marketing Director Recruiter	partial
+marketing	Marketing Director	Marketing Director Intern	strong
 marketing	Marketing Director	Marketing Coordinator	none
 marketing	Marketing Director	Director, Software Engineering	none
 marketing	Marketing Director	Dir., Mktg	strong
@@ -121,15 +136,20 @@ nursing	Nurse	Nurse at Mercy Hospital	strong
 nursing	Nurse	Aide with Nurse Training	none
 nursing	Nurse	Nurse Manager	none
 nursing	Nurse	Nursing Assistant	none
+nursing	Nurse	Nursing Intern	strong
+nursing	Nurse	Nursing Assistant Trainee	none
 teaching	School Principal	Elementary School Principal	strong
 teaching	School Principal	School Principals	strong
-teaching	School Principal	Assistant to the School Principal	partial
+teaching	School Principal	Assistant to the School Principal	none
 teaching	School Principal	Principal Engineer	none
 teaching	School Principal	School Counselor	none
 teaching	Math Teacher	Teacher, Math (Grade 7)	strong
 teaching	Math Teacher	Lead Math Teacher	strong
 teaching	Math Teacher	Math Teacher Aide	partial
 teaching	Math Teacher	English Teacher	none
+teaching	Math Teacher	Mathematics Teacher	strong
+teaching	Math Teacher	Maths Teacher	strong
+teaching	Teacher	Teaching Intern	strong
 teaching	Special Education Teacher	Teacher of Special Education	strong
 teaching	Special Education Teacher	Special Education Coordinator	partial
 teaching	Special Education Teacher	Physical Education Teacher	none
@@ -160,6 +180,7 @@ finance	Staff Accountant	Accountant	none
 finance	Staff Accountant	Senior Accountant	none
 finance	Accountant	Staff Accountant - Tax	strong
 finance	Accountant	Accounting Clerk	none
+finance	Accountant	Accounting Trainee	strong
 finance	Financial Planning Analyst	Analyst: Financial Planning	strong
 finance	Financial Planning Analyst	Financial Planning Manager	partial
 finance	Financial Planning Analyst	Financial Analyst	none
@@ -177,6 +198,9 @@ legal	Of Counsel	Of Counsel, Real Estate	strong
 people	HR Administrator	Human Resource Admin	strong
 people	HR Administrator	HR Generalist	partial
 people	HR Administrator	System Administrator	none
+people	Recruiter	Recruiting Intern	strong
+people	Recruiter	Intern Recruiter	strong
+people	Program Manager	Internship Program Manager	strong
 other	Développeur Logiciel	Developpeur Logiciel Sénior	strong
 other	Инженер	Старший инженер	strong
 other	Software Engineer	ソフトウェアエンジニア	none

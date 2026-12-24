@@ -99,7 +99,34 @@ public sealed class TitleTests
     [InlineData("Graduate Program Coordinator")]
     [InlineData("Graduate School Recruiter")]
     [InlineData("Graduate Studies Advisor")]
-    public void MorePhrasesThatOnlyLookLikeLevels(string title) => Assert.Null(Seniority.Detect(title));
+    [InlineData("Intern Program Coordinator")]
+    [InlineData("Internship Programs Lead", "lead")]
+    [InlineData("Intern Coordinator")]
+    [InlineData("Internship Coordinator")]
+    [InlineData("Intern Recruiter")]
+    [InlineData("Trainee Program Administrator")]
+    [InlineData("Apprentice Program Administrator")]
+    [InlineData("Apprenticeship Program Administrator")]
+    public void MorePhrasesThatOnlyLookLikeLevels(string title, string? level = null) => Assert.Equal(level, Seniority.Detect(title)?.Level);
+
+    [Theory]
+    [InlineData("Marketing Director Intern", "intern", "Intern")]
+    [InlineData("Marketing Intern to the Marketing Director", "intern", "Intern")]
+    [InlineData("Intern, Marketing Director", "intern", "Intern")]
+    [InlineData("Intern for the Vice President", "intern", "Intern")]
+    [InlineData("Senior Living Director Trainee", "intern", "Trainee")]
+    [InlineData("VP Office Internship at Example Co", "intern", "Internship")]
+    [InlineData("Lead Generation Director Intern (Summer)", "intern", "Intern")]
+    [InlineData("Marketing Director Intern 2027", "intern", "Intern")]
+    [InlineData("Director of Internship Programs", "director", "Director")]
+    [InlineData("Director, Intern Program", "director", "Director")]
+    [InlineData("Intern Engagement Director", "director", "Director")]
+    [InlineData("Senior Apprentice Trainer", "senior", "Senior")]
+    public void AnInternsTitleIsAnInternsWhateverElseItNames(string title, string level, string words)
+    {
+        var match = Seniority.Detect(title);
+        Assert.Equal((level, Confidence.High, words), (match?.Level, match?.Confidence, match?.Words));
+    }
 
     [Fact]
     public void ATitleWithoutSeniorityHasNone() => Assert.Null(Seniority.Detect("Graphic Designer"));

@@ -16,7 +16,7 @@ public enum Confidence
 /// <summary>A word or phrase that names a seniority level, as stored in a pack.</summary>
 public sealed record PackAlias(string? Text, string? Level, Confidence? Confidence);
 
-/// <summary>An abbreviation and the words it stands for, as stored in a pack.</summary>
+/// <summary>A word and the words it stands for, as stored in a pack.</summary>
 public sealed record PackExpansion(string? Text, string? Words);
 
 // Pack schema v1. Every member is nullable so the validator, not the deserializer, reports missing members.
@@ -30,6 +30,7 @@ public sealed record PackDocument(
     IReadOnlyList<string>? GenderTags,
     IReadOnlyList<string>? WorkplaceWords,
     IReadOnlyList<PackExpansion>? Expansions,
+    IReadOnlyList<PackExpansion>? InternFields,
     IReadOnlyList<string>? LevelModifiers,
     IReadOnlyList<string>? NotLevels);
 
@@ -57,6 +58,7 @@ public sealed class LanguagePack
         GenderTags = pack.GenderTags!;
         WorkplaceWords = pack.WorkplaceWords!;
         Expansions = pack.Expansions!.ToDictionary(e => Words(e.Text!)[0], e => Words(e.Words!), StringComparer.Ordinal);
+        InternFields = pack.InternFields!.ToDictionary(e => Singular(Words(e.Text!)[0]), e => Words(e.Words!)[0], StringComparer.Ordinal);
         LevelModifiers = pack.LevelModifiers!.ToHashSet(StringComparer.Ordinal);
         _notLevels = pack.NotLevels!.Select(phrase => Words(phrase).Select(Singular).ToArray()).ToList();
         ConfigVersion = configVersion;
@@ -79,6 +81,12 @@ public sealed class LanguagePack
 
     /// <summary>The words each abbreviation stands for, by its one token.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> Expansions { get; }
+
+    /// <summary>
+    /// The job each field of work leads to, by the field without its plural "s": an "Engineering Intern" is a kind of
+    /// engineer. It holds only where an intern's title names the field.
+    /// </summary>
+    public IReadOnlyDictionary<string, string> InternFields { get; }
 
     /// <summary>Levels that only modify a job ("Senior Nurse" is a nurse); the others, such as director, are part of it.</summary>
     public IReadOnlySet<string> LevelModifiers { get; }
@@ -191,6 +199,15 @@ public sealed class LanguagePack
             errors.Add(tokens.Count != 1 ? $"expansions: '{expansion.Text}' must be one word."
                 : !abbreviations.Add(tokens[0]) ? $"expansions: '{expansion.Text}' is listed twice." : "");
             errors.Add(Words(expansion.Words ?? "").Count == 0 ? $"expansions: '{expansion.Text}' needs the words it stands for." : "");
+        }
+
+        var fields = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var field in Listed(pack.InternFields, "internFields"))
+        {
+            var tokens = Words(field.Text ?? "");
+            errors.Add(tokens.Count != 1 ? $"internFields: '{field.Text}' must be one word."
+                : !fields.Add(Singular(tokens[0])) ? $"internFields: '{field.Text}' is listed twice." : "");
+            errors.Add(Words(field.Words ?? "").Count != 1 ? $"internFields: '{field.Text}' needs the one word it leads to." : "");
         }
 
         var modifiers = new HashSet<string>(StringComparer.Ordinal);
