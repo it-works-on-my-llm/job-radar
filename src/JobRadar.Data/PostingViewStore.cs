@@ -32,10 +32,10 @@ public sealed record PostingListItem(
 
 /// <summary>
 /// One posting in full. SourceName is the board's display name, or its definition id without one. Description is the
-/// stored description, and Score the score under the active rule set with its explanation, when there is one.
+/// stored description, Rules the active rule set, and Score the score under it with its explanation, when there is one.
 /// </summary>
 public sealed record PostingDetail(
-    PostingListItem Item, string ListingUrl, string SourceName, string BoardKey, byte[]? Description, StoredFields Fields, PostingScore? Score);
+    PostingListItem Item, string ListingUrl, string SourceName, string BoardKey, byte[]? Description, StoredFields Fields, PostingScore? Score, RuleSetVersion? Rules);
 
 /// <summary>
 /// Reads postings for the All and Curated views and records which ones were opened. Reads go through the reader,
@@ -69,8 +69,9 @@ public sealed class PostingViewStore(WriterService writer, DatabaseReader reader
                 FROM posting p JOIN source s ON s.id = p.source_id LEFT JOIN description d ON d.hash = p.description_hash
                 WHERE p.id = {id};
                 """, r => (r.GetString(0), r.GetString(1), r.GetString(2), r.IsDBNull(3) ? null : (byte[])r.GetValue(3))).Single();
-            var score = ScoreStore.ActiveRuleSet(c) is { } rules ? ScoreStore.Score(c, id, rules.Version) : null;
-            return new PostingDetail(item, url, source, board, description, fields, score);
+            var rules = ScoreStore.ActiveRuleSet(c);
+            var score = rules is null ? null : ScoreStore.Score(c, id, rules.Version);
+            return new PostingDetail(item, url, source, board, description, fields, score, rules);
         });
 
     /// <summary>Records that a posting was opened, only the first time. Returns whether anything changed.</summary>

@@ -131,7 +131,13 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <ItemsControl x:Name="KnockoutList" ItemsSource="{Binding Content.Knockouts, FallbackValue={x:Null}}" />
+                <ItemsControl x:Name="KnockoutList" ItemsSource="{Binding Content.Knockouts, FallbackValue={x:Null}}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
                 <WrapPanel ItemSpacing="8" LineSpacing="8">
                   <Button x:Name="OpenOriginalButton" Content="Open original" Command="{Binding OpenOriginalCommand}"
                           IsVisible="{Binding Content.Original, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
