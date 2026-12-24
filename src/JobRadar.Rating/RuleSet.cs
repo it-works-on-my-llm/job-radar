@@ -22,7 +22,13 @@ public static class RuleSet
 
     internal const string CurrencyMessage = "must be a 3-letter uppercase currency code such as USD.";
 
-    private static readonly string[] _workModes = ["remote", "hybrid", "onsite", "unknown"];
+    // The keys each table factor may use.
+    private static readonly Dictionary<Type, string[]> _keys = new()
+    {
+        [typeof(WorkModeFactor)] = ["remote", "hybrid", "onsite", "unknown"],
+        [typeof(TitleMatchFactor)] = ["strong", "partial", "none"],
+        [typeof(WantedWorkModeFactor)] = ["wanted", "other", "unknown"],
+    };
 
     // The value functions each factor type may use.
     private static readonly Dictionary<Type, string[]> _allowed = new()
@@ -32,6 +38,10 @@ public static class RuleSet
         [typeof(SalaryFactor)] = ["piecewiseLinear"],
         [typeof(AgeFactor)] = ["decay", "piecewiseLinear"],
         [typeof(CompanyListFactor)] = ["boolean"],
+        [typeof(TitleMatchFactor)] = ["table"],
+        [typeof(LevelFitFactor)] = ["piecewiseLinear"],
+        [typeof(WantedWorkModeFactor)] = ["table"],
+        [typeof(PayAgainstMinimumFactor)] = ["piecewiseLinear"],
     };
 
     /// <summary>
@@ -286,6 +296,9 @@ public static class RuleSet
                         }
 
                         break;
+                    case PayAgainstMinimumFactor { Bound: null }:
+                        Add($"{at}/bound", "is missing.");
+                        break;
                     case CompanyListFactor list:
                         CheckCompanies($"{at}/companies", list.Companies, Add);
                         break;
@@ -305,7 +318,7 @@ public static class RuleSet
                     Add($"{at}/value", $"a {type} factor can't use {fn}; use {string.Join(" or ", allowed)}.");
                 }
 
-                CheckFunction($"{at}/value", factor.Value, factor is WorkModeFactor ? _workModes : null, Add);
+                CheckFunction($"{at}/value", factor.Value, _keys.GetValueOrDefault(factor.GetType()), Add);
             }
 
             if (Math.Abs(total - 100) > 0.01)

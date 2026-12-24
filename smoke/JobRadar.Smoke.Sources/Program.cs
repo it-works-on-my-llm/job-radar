@@ -14,7 +14,7 @@ using Microsoft.Data.Sqlite;
 
 // Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening,
 // text normalization and tokenizing, the English language pack, title cleaning, keys and matching, and
-// structured value mappings and fields, and rule-set loading, validation, compiling, matching and scoring, and
+// structured value mappings and fields, and rule-set loading, validation, compiling, matching and scoring, profiles, and
 // migrations, score storage and the embedded starter rules, under Native AOT.
 try
 {
@@ -85,6 +85,17 @@ try
     var scored = Scorer.Score(plan, CompiledProfile.Empty, new("C# backend", "", null, null, null, null, null, null, null), DateTimeOffset.UnixEpoch);
     Check(scored is { Score: 0, Excluded: true, Curated: false, Gap: 50, Knockouts: [{ Id: "k", Evidence.Matches.Count: 2 }], Reasons: ["f"] }
         && scored.Factors is [{ Type: "textConcepts", Points: 50, Evidence.Matches.Count: 2 }], "scorer");
+
+    // A profile and one rule of each kind that uses it, stored and read back.
+    Check(Profile.TryLoad("""{ "schemaVersion": 1, "titles": ["RN"], "levels": { "to": "mid" }, "pay": { "minimum": 30, "currency": "USD", "period": "hour" } }"""u8.ToArray(), out var profile, out _), "profile load");
+    var profileRules = RuleSet.Load("""
+        { "schemaVersion": 1, "name": "Smoke", "threshold": 50, "concepts": [],
+          "knockouts": [{ "type": "titleMatch", "id": "t", "atLeast": "partial", "reason": "r" }, { "type": "levelRange", "id": "l", "stepsAbove": 0, "stepsBelow": 0, "reason": "r" }],
+          "factors": [{ "type": "wantedWorkMode", "id": "m", "maxPoints": 50, "value": { "fn": "table", "values": { "wanted": 1 }, "default": 0 }, "missing": { "policy": "neutral" } },
+            { "type": "payAgainstMinimum", "id": "p", "maxPoints": 50, "bound": "mid", "value": { "fn": "piecewiseLinear", "points": [[0, 0], [2, 1]] }, "missing": { "policy": "neutral" } }] }
+        """u8.ToArray());
+    var fitted = Scorer.Score(ScoringPlan.Compile(profileRules), CompiledProfile.Compile(profile ?? new(1)), new("Senior Registered Nurse", "", null, null, 6000, null, "USD", "hour", null), DateTimeOffset.UnixEpoch);
+    Check(ScoreExplanation.Decode(ScoreExplanation.Encode(fitted)) is { Knockouts: [{ Id: "l", Evidence.Level: { Level: "senior", StepsOutside: 1 } }], Factors: [{ NotSet: true, Value: 1 }, { Points: 50, Evidence.PayRatio: 2 }] }, "profile scoring");
 
     // The embedded starter rules: a fresh hybrid posting with no salary scores 40 + 17.5 + 6 + 0.
     var starter = Scorer.Score(ScoringPlan.Compile(DefaultRuleSet.Load()), CompiledProfile.Empty, new("Engineer", "", null, "hybrid", null, null, null, null, DateTimeOffset.UnixEpoch), DateTimeOffset.UnixEpoch);
