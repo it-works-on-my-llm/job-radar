@@ -33,6 +33,9 @@ public sealed class CreditsPageTests
         Assert.Contains(
             "ISO 4217 minor units (facts, project-authored list): how many decimal digits each currency's minor unit has, checked against the list the ISO 4217 maintenance agency publishes.", shown);
         Assert.Contains($"- {CreditsViewModel.DataTables}", sources, StringComparison.Ordinal);
+        Assert.Contains(
+            "Place names, abbreviations and level words (facts, project-authored lists): the states, provinces and countries, the short forms such as \"RN\" and the words such as \"senior\" that Job Radar knows when it compares a posting with your profile.", shown);
+        Assert.Contains($"- {CreditsViewModel.WordLists}", sources, StringComparison.Ordinal);
         Assert.Contains("Postings belong to the companies and boards that publish them. Job Radar isn't affiliated with any of them.", shown);
         Assert.Contains("Job Radar is released under the MIT License. Third-party notices are in THIRD-PARTY-NOTICES.txt, included with the app.", shown);
         Assert.DoesNotContain(window.CreditsPage.GetVisualDescendants(), v => v is HyperlinkButton or Image);

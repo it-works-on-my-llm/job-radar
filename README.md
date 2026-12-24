@@ -40,6 +40,7 @@ Job Radar reads job postings from the board systems below, and ships data tables
 - Job postings from Greenhouse job boards
 - Job postings from Lever job boards
 - ISO 4217 minor units (facts, project-authored list): how many decimal digits each currency's minor unit has, checked against the list the ISO 4217 maintenance agency publishes.
+- Place names, abbreviations and level words (facts, project-authored lists): the states, provinces and countries, the short forms such as "RN" and the words such as "senior" that Job Radar knows when it compares a posting with your profile.
 
 ## License
 

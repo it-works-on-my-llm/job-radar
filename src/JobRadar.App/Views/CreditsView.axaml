@@ -20,6 +20,7 @@
       <StackPanel Spacing="6">
         <TextBlock Text="Data tables" FontWeight="SemiBold" />
         <TextBlock x:Name="DataTablesText" Text="{x:Static vm:CreditsViewModel.DataTables}" TextWrapping="Wrap" />
+        <TextBlock x:Name="WordListsText" Text="{x:Static vm:CreditsViewModel.WordLists}" TextWrapping="Wrap" />
       </StackPanel>
       <StackPanel Spacing="6">
         <TextBlock Text="License" FontWeight="SemiBold" />
