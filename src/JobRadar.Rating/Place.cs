@@ -9,7 +9,15 @@ internal sealed partial class Place
 
     private readonly List<List<PlaceItem>> _pieces;
 
-    private Place(List<List<PlaceItem>> pieces) => _pieces = pieces;
+    // The same text read with "LA" as the city, when nothing around it tells.
+    private readonly Place? _or;
+
+    private Place(List<List<PlaceItem>> pieces)
+    {
+        var all = pieces.SelectMany(piece => piece).ToList();
+        _pieces = pieces.ConvertAll(piece => piece.ConvertAll(item => Decided(item, all, startsPiece: ReferenceEquals(item, piece[0]))));
+        _or = _pieces.Exists(piece => piece.Exists(item => item.Or is not null)) ? new(_pieces.ConvertAll(piece => piece.ConvertAll(item => item.Or ?? item))) : null;
+    }
 
     /// <summary>Whether anything is left once countries and phrases such as "worldwide" are taken out.</summary>
     public bool NamesAPlace => _pieces.Exists(piece => Local(piece).Count > 0);
@@ -27,11 +35,11 @@ internal sealed partial class Place
     public static Place Wanted(string text)
     {
         var pieces = Pieces(text);
-        var parsed = pieces.ConvertAll(piece => PlaceNames.Default.Parse(piece, capitals: PlaceNames.Default.IsCode(piece.Trim())));
+        var parsed = pieces.ConvertAll(piece => PlaceNames.Default.Parse(piece, wanted: true));
         var last = parsed.FindLastIndex(piece => !piece.TrueForAll(item => item.Kind == PlaceKind.Country));
         if (last >= 0)
         {
-            parsed[last] = PlaceNames.Default.Parse(pieces[last], capitals: false, codeLast: true);
+            parsed[last] = PlaceNames.Default.Parse(pieces[last], wanted: true, last: true);
         }
 
         return new(parsed);
@@ -39,11 +47,29 @@ internal sealed partial class Place
 
     /// <summary>
     /// Whether this location fits a wanted place: it has every piece of the place as whole words, or the place has every
-    /// piece of it, leaving out countries. So "Ohio" fits "Columbus, OH", and "Columbus" fits "Columbus, OH".
+    /// piece of it, leaving out countries. So "Ohio" fits "Columbus, OH", and "Columbus" fits "Columbus, OH". A text that
+    /// can be read two ways fits when either does.
     /// </summary>
-    public bool Fits(Place wanted) =>
+    public bool Fits(Place wanted) => FitsAsRead(wanted) || (_or?.Fits(wanted) ?? false) || (wanted._or is { } other && Fits(other));
+
+    private bool FitsAsRead(Place wanted) =>
         wanted._pieces.TrueForAll(piece => Has(Words(piece)) || (piece is [{ Kind: PlaceKind.Country } country] && _pieces.Exists(p => p.Exists(item => item.Country == country.Country))))
         || (NamesAPlace && _pieces.Select(Local).Where(words => words.Count > 0).All(wanted.Has));
+
+    // "LA" is the state after another word, as in "Lafayette, LA", and the city before another state, as in "LA, CA" or
+    // "West LA, CA". On its own it can be either.
+    private static PlaceItem Decided(PlaceItem item, List<PlaceItem> all, bool startsPiece)
+    {
+        if (item.Or is not { } city)
+        {
+            return item;
+        }
+
+        var at = all.FindIndex(other => ReferenceEquals(other, item));
+        var afterWord = at > 0 && all[at - 1] is { Kind: PlaceKind.Word } before && !_joining.Contains(before.Words[0]);
+        var beforeState = at + 1 < all.Count && all[at + 1].Kind == PlaceKind.Region;
+        return afterWord && (startsPiece || !beforeState) ? item with { Or = null } : beforeState ? city : item;
+    }
 
     // As whole words of one piece, and not as a part of a longer name: "Virginia" isn't in "West Virginia".
     private bool Has(List<string> phrase) =>

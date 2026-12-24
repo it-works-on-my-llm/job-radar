@@ -12,15 +12,18 @@ public sealed record PlacesDocument(
     int? SchemaVersion,
     IReadOnlyList<PlaceRegions?>? Regions,
     IReadOnlyDictionary<string, string>? ShortNames,
+    IReadOnlyList<string?>? Cities,
     IReadOnlyList<string?>? Countries,
-    IReadOnlyList<string?>? NotPlaces);
+    IReadOnlyList<string?>? NotPlaces,
+    IReadOnlyList<string?>? AreaWords);
 
 /// <summary>A country's states or provinces, by the two-letter code that stands for each.</summary>
 public sealed record PlaceRegions(string? Country, IReadOnlyDictionary<string, string>? Codes);
 
 /// <summary>
-/// The place names the app knows: states and provinces with their codes, countries, short names, and phrases such as
-/// "worldwide" that name no place. Georgia is only listed as the state, since a posting's "Georgia" can't tell which.
+/// The place names the app knows: states and provinces with their codes, countries, short names with the cities they stand
+/// for, phrases such as "worldwide" that name no place, and words such as "greater" that only widen one. Georgia is only
+/// listed as the state, since a posting's "Georgia" can't tell which.
 /// </summary>
 public sealed class PlaceNames
 {
@@ -30,16 +33,19 @@ public sealed class PlaceNames
     private readonly FrozenDictionary<string, List<PlaceItem>> _names;
     private readonly FrozenDictionary<string, PlaceItem> _codes;
     private readonly FrozenDictionary<string, PlaceItem> _shortNames;
+    private readonly List<List<string>> _areaWords;
 
     private PlaceNames(PlacesDocument document)
     {
         var regions = (document.Regions ?? []).SelectMany(r => (r?.Codes ?? new Dictionary<string, string>())
             .Select(c => (Code: c.Key, Item: new PlaceItem(PlaceKind.Region, Words(c.Value), Key(r?.Country ?? ""))))).ToList();
         var countries = (document.Countries ?? []).OfType<string>().Select(name => new PlaceItem(PlaceKind.Country, Words(name), Key(name))).ToList();
+        var cities = (document.Cities ?? []).OfType<string>().Select(name => new PlaceItem(PlaceKind.City, Words(name), null));
         var phrases = (document.NotPlaces ?? []).OfType<string>().Select(phrase => new PlaceItem(PlaceKind.NoPlace, Words(phrase), null));
-        var known = regions.ConvertAll(r => r.Item).Concat(countries).ToDictionary(item => string.Join(' ', item.Words), StringComparer.Ordinal);
+        var known = regions.ConvertAll(r => r.Item).Concat(countries).Concat(cities).ToDictionary(item => string.Join(' ', item.Words), StringComparer.Ordinal);
         _codes = regions.ToFrozenDictionary(r => r.Code, r => r.Item, StringComparer.Ordinal);
         _shortNames = (document.ShortNames ?? new Dictionary<string, string>()).ToFrozenDictionary(s => s.Key, s => known[Key(s.Value)], StringComparer.Ordinal);
+        _areaWords = [.. (document.AreaWords ?? []).OfType<string>().Select(Words).OrderByDescending(words => words.Count)];
         _names = known.Values.Concat(phrases).GroupBy(item => item.Words[0], StringComparer.Ordinal)
             .ToFrozenDictionary(group => group.Key, group => group.OrderByDescending(item => item.Words.Count).ToList(), StringComparer.Ordinal);
     }
@@ -67,24 +73,27 @@ public sealed class PlaceNames
 
     /// <summary>
     /// A piece of a location as the names it has and the words between them. A code counts only in capitals, so "OR" is
-    /// Oregon and "or" isn't, unless <paramref name="codeLast"/> lets the last word be one in any case.
+    /// Oregon and "or" isn't. In a <paramref name="wanted"/> place it must also be the whole piece, but the
+    /// <paramref name="last"/> piece's last word can be one in any case, and so can a piece that's only "la".
     /// </summary>
-    internal List<PlaceItem> Parse(string piece, bool capitals = true, bool codeLast = false)
+    internal List<PlaceItem> Parse(string piece, bool wanted = false, bool last = false)
     {
-        var raw = RawWords(piece);
+        var raw = WithoutAreaWords(RawWords(piece));
         var words = raw.ConvertAll(Key);
+        var capitals = !wanted || (raw is [var only] && IsCode(only));
+        var codeLast = wanted && (last || (words is [var word] && IsShared(word)));
         var items = new List<PlaceItem>();
         for (var i = 0; i < raw.Count;)
         {
             var item = Named(words, i, PlaceKind.NoPlace) ?? Counted(words, i);
             if (item is null && (_codes.TryGetValue(raw[i], out var code) && capitals || codeLast && i == raw.Count - 1 && _codes.TryGetValue(raw[i].ToUpperInvariant(), out code)))
             {
-                items.Add(code);
+                items.Add(IsShared(words[i]) ? code with { Or = _shortNames[words[i]] } : code);
                 i++;
                 continue;
             }
 
-            if (item is null && _shortNames.TryGetValue(words[i], out var full))
+            if (item is null && !IsShared(words[i]) && _shortNames.TryGetValue(words[i], out var full))
             {
                 items.Add(full);
                 i++;
@@ -101,6 +110,28 @@ public sealed class PlaceNames
 
     /// <summary>Whether a word of a hyphenated name is a code or a short country name in capitals, as in "US-OH-Columbus".</summary>
     internal bool IsCode(string word) => _codes.ContainsKey(word) || (word.All(char.IsAsciiLetterUpper) && _shortNames.ContainsKey(word.ToLowerInvariant()));
+
+    // "LA" is a code and a short name, so it counts only where a code would: the "La" of "La Crosse" is neither.
+    private bool IsShared(string word) => _shortNames.ContainsKey(word) && _codes.ContainsKey(word.ToUpperInvariant());
+
+    // "Greater Columbus" is Columbus. "Bay area" goes only after another word, as it's a name when it stands alone.
+    private List<string> WithoutAreaWords(List<string> raw)
+    {
+        var words = raw.ConvertAll(Key);
+        var kept = new List<string>();
+        for (var i = 0; i < raw.Count;)
+        {
+            var skip = _areaWords.Find(phrase => (phrase.Count == 1 || kept.Count > 0) && words.Skip(i).Take(phrase.Count).SequenceEqual(phrase));
+            if (skip is null)
+            {
+                kept.Add(raw[i]);
+            }
+
+            i += skip?.Count ?? 1;
+        }
+
+        return kept;
+    }
 
     private PlaceItem? Named(List<string> words, int at, PlaceKind? kind) =>
         _names.GetValueOrDefault(words[at])?.Find(item => (kind is null || item.Kind == kind)
@@ -125,6 +156,11 @@ public sealed class PlaceNames
             CheckName("countries", country);
         }
 
+        foreach (var city in document.Cities ?? [])
+        {
+            CheckName("cities", city);
+        }
+
         var codes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var region in document.Regions ?? [])
         {
@@ -147,7 +183,12 @@ public sealed class PlaceNames
             CheckName("notPlaces", phrase);
         }
 
-        errors.Add(document is { Regions.Count: > 0, ShortNames.Count: > 0, Countries.Count: > 0, NotPlaces.Count: > 0 } ? "" : "Every list needs at least one entry.");
+        foreach (var phrase in document.AreaWords ?? [])
+        {
+            CheckName("areaWords", phrase);
+        }
+
+        errors.Add(document is { Regions.Count: > 0, ShortNames.Count: > 0, Cities.Count: > 0, Countries.Count: > 0, NotPlaces.Count: > 0, AreaWords.Count: > 0 } ? "" : "Every list needs at least one entry.");
         errors.RemoveAll(e => e.Length == 0);
         return errors;
     }
@@ -190,13 +231,17 @@ public sealed class PlaceNames
 internal enum PlaceKind
 {
     Word,
+    City,
     Region,
     Country,
     NoPlace,
 }
 
-/// <summary>A known name or a single other word, folded. A region has the country it's in, and a country itself.</summary>
-internal sealed record PlaceItem(PlaceKind Kind, IReadOnlyList<string> Words, string? Country);
+/// <summary>
+/// A known name or a single other word, folded. A region has the country it's in, and a country itself. Or is the city a
+/// code can also stand for: "LA" is Louisiana or Los Angeles.
+/// </summary>
+internal sealed record PlaceItem(PlaceKind Kind, IReadOnlyList<string> Words, string? Country, PlaceItem? Or = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow, AllowDuplicateProperties = false)]
 [JsonSerializable(typeof(PlacesDocument))]
