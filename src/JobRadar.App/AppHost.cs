@@ -36,6 +36,7 @@ public sealed class AppHost : IAsyncDisposable
     private Pruner? _pruner;
     private TimeProvider? _time;
     private ITimer? _hourlyTimer;
+    private volatile StoredProfile _profile = StoredProfile.Empty;
     private int _started;
     private int _disposed;
     private int _skippedPostings;
@@ -54,7 +55,7 @@ public sealed class AppHost : IAsyncDisposable
         _scorer = new IngestScorer(_ => Interlocked.Increment(ref _skippedPostings));
     }
 
-    /// <summary>Raised on the thread pool after each board's run has been ingested, after rules were saved and after each hourly run.</summary>
+    /// <summary>Raised on the thread pool after each board's run has been ingested, after rules or a profile were saved and after each hourly run.</summary>
     public event EventHandler<PostingsChangedEventArgs>? PostingsChanged;
 
     /// <summary>The open database, once <see cref="StartAsync"/> has opened it.</summary>
@@ -70,13 +71,22 @@ public sealed class AppHost : IAsyncDisposable
 
     public PostingViewStore? Views { get; private set; }
 
+    /// <summary>What the person is looking for, as postings are scored now; empty until one is saved.</summary>
+    public ProfileDocument CurrentProfile => _profile.Document;
+
+    /// <summary>
+    /// Why the stored profile couldn't be used, one entry per problem; empty when it could or there's none. It then counts
+    /// as empty and stays stored as it is until another one is saved.
+    /// </summary>
+    public IReadOnlyList<string> ProfileProblems => _profile.Problems;
+
     /// <summary>Postings the scorer couldn't score since the host started.</summary>
     public int SkippedPostings => Volatile.Read(ref _skippedPostings);
 
     /// <summary>Hourly prunes that failed; a failure doesn't stop the next one.</summary>
     public int PruneFailures => Volatile.Read(ref _pruneFailures);
 
-    /// <summary>Rescores that failed, hourly or after saving rules; the next hourly run tries again.</summary>
+    /// <summary>Rescores that failed, hourly or after saving rules or a profile; the next hourly run tries again.</summary>
     public int RescoreFailures => Volatile.Read(ref _rescoreFailures);
 
     /// <summary>The fetch scheduler, once started.</summary>
@@ -87,7 +97,7 @@ public sealed class AppHost : IAsyncDisposable
 
     /// <summary>
     /// Opens the database (backing up and migrating it), installs the starter rules, scores every stored posting under
-    /// the active rules as of now, prunes with the stored posting window, then starts fetching and the hourly prune and
+    /// the active rules and the stored profile as of now, prunes with the stored posting window, then starts fetching and the hourly prune and
     /// rescore, reporting each step. The caller runs it off the UI thread. A <see cref="SchemaTooNewException"/> propagates as is, with the file untouched;
     /// anything else propagates after what was opened is shut down.
     /// </summary>
@@ -115,6 +125,7 @@ public sealed class AppHost : IAsyncDisposable
             await DefaultRuleSet.EnsureInstalledAsync(scores, time.GetUtcNow(), cancellationToken).ConfigureAwait(false);
 
             progress?.Report("Scoring stored postings");
+            Use(StoredProfile.Read(settings.Get(SettingStore.ProfileKey)));
             await postings.ScoreAllAsync(_scorer.Score, time.GetUtcNow(), cancellationToken: cancellationToken).ConfigureAwait(false);
 
             progress?.Report("Pruning old postings");
@@ -217,6 +228,37 @@ public sealed class AppHost : IAsyncDisposable
             active => RuleSet.WithThreshold(active?.Document ?? throw new InvalidOperationException("There are no active rules."), threshold),
             cancellationToken);
 
+    /// <summary>
+    /// Validates a profile and, when it differs from the current one, stores it, scores every stored posting with it as of
+    /// now and raises <see cref="PostingsChanged"/>. It takes its turn with <see cref="SaveRulesAsync(string, CancellationToken)"/>
+    /// and treats failures and shutting down the same way: once stored, the profile stays.
+    /// </summary>
+    public Task<SaveProfileResult> SaveProfileAsync(ProfileDocument document, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        return SaveAsync(async (time, linked, stopping) =>
+        {
+            var errors = Profile.Validate(document);
+            if (errors.Count > 0)
+            {
+                return new SaveProfileResult(SaveProfileOutcome.Rejected, errors);
+            }
+
+            var json = Profile.Encode(document);
+            if (_profile.Problems.Count == 0 && json == Profile.Encode(_profile.Document))
+            {
+                return new SaveProfileResult(SaveProfileOutcome.Unchanged, []);
+            }
+
+            await (Settings ?? throw NotStarted()).SetAsync(SettingStore.ProfileKey, json, linked).ConfigureAwait(false);
+
+            // In use before the rescore starts, so a board's postings scored meanwhile are either scored with it or rescored.
+            Use(StoredProfile.Read(json));
+            await RescoreAndTellAsync(time, stopping).ConfigureAwait(false);
+            return new SaveProfileResult(SaveProfileOutcome.Saved, []);
+        }, cancellationToken);
+    }
+
     /// <summary>The loaded definitions' ids and names, by name, for choosing a key's board type.</summary>
     public IReadOnlyList<(string Id, string Name)> BoardTypes =>
         [.. _definitions.Values.Select(d => (d.Definition.Id ?? "", d.Definition.Name ?? "")).OrderBy(t => t.Item2, StringComparer.CurrentCulture)];
@@ -277,12 +319,35 @@ public sealed class AppHost : IAsyncDisposable
 
     // The one path that changes the rules. The change is made from the active version while no other save runs, so two
     // changes at once can't lose either.
-    private async Task<SaveRulesResult> SaveRulesAsync(Func<RuleSetVersion?, string> change, CancellationToken cancellationToken)
+    private Task<SaveRulesResult> SaveRulesAsync(Func<RuleSetVersion?, string> change, CancellationToken cancellationToken) =>
+        SaveAsync(async (time, linked, stopping) =>
+        {
+            var scores = Scores ?? throw NotStarted();
+            var active = scores.GetActiveRuleSet();
+            var json = change(active);
+            if (!RuleSet.TryLoad(Encoding.UTF8.GetBytes(json), out var document, out var errors))
+            {
+                return new SaveRulesResult(SaveRulesOutcome.Rejected, errors);
+            }
+
+            if (json == active?.Document)
+            {
+                return new SaveRulesResult(SaveRulesOutcome.Unchanged, []);
+            }
+
+            await scores.AddActiveRuleSetVersionAsync(document.Name ?? "", json, time.GetUtcNow(), linked).ConfigureAwait(false);
+            await RescoreAndTellAsync(time, stopping).ConfigureAwait(false);
+            return new SaveRulesResult(SaveRulesOutcome.Saved, []);
+        }, cancellationToken);
+
+    // Runs one save at a time, of rules or a profile, off the calling thread. The first token stops a save before it has
+    // stored anything, when the caller cancels or the app shuts down; the second, for the rescore, only on shutdown.
+    private async Task<T> SaveAsync<T>(Func<TimeProvider, CancellationToken, CancellationToken, Task<T>> save, CancellationToken cancellationToken)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) == 1, this);
-        if (Scores is not { } scores || _scheduler is null || _time is not { } time)
+        if (_scheduler is null || _time is not { } time)
         {
-            throw new InvalidOperationException("The app host hasn't started.");
+            throw NotStarted();
         }
 
         var stopping = _stopSaving.Token;
@@ -290,33 +355,28 @@ public sealed class AppHost : IAsyncDisposable
         await _saving.WaitAsync(linked.Token).ConfigureAwait(false);
         try
         {
-            return await Task.Run(async () =>
-            {
-                var active = scores.GetActiveRuleSet();
-                var json = change(active);
-                if (!RuleSet.TryLoad(Encoding.UTF8.GetBytes(json), out var document, out var errors))
-                {
-                    return new SaveRulesResult(SaveRulesOutcome.Rejected, errors);
-                }
-
-                if (json == active?.Document)
-                {
-                    return new SaveRulesResult(SaveRulesOutcome.Unchanged, []);
-                }
-
-                await scores.AddActiveRuleSetVersionAsync(document.Name ?? "", json, time.GetUtcNow(), linked.Token).ConfigureAwait(false);
-                await RescoreAsync(time, stopping).ConfigureAwait(false);
-                if (!stopping.IsCancellationRequested)
-                {
-                    PostingsChanged?.Invoke(this, PostingsChangedEventArgs.NothingNew);
-                }
-
-                return new SaveRulesResult(SaveRulesOutcome.Saved, []);
-            }, linked.Token).ConfigureAwait(false);
+            return await Task.Run(() => save(time, linked.Token, stopping), linked.Token).ConfigureAwait(false);
         }
         finally
         {
             _saving.Release();
+        }
+    }
+
+    private static InvalidOperationException NotStarted() => new("The app host hasn't started.");
+
+    private void Use(StoredProfile profile)
+    {
+        _scorer.Profile = CompiledProfile.Compile(profile.Document);
+        _profile = profile;
+    }
+
+    private async Task RescoreAndTellAsync(TimeProvider time, CancellationToken stopping)
+    {
+        await RescoreAsync(time, stopping).ConfigureAwait(false);
+        if (!stopping.IsCancellationRequested)
+        {
+            PostingsChanged?.Invoke(this, PostingsChangedEventArgs.NothingNew);
         }
     }
 
@@ -369,5 +429,14 @@ public sealed class AppHost : IAsyncDisposable
         {
             _hourlyTimer?.Change(HourlyInterval, Timeout.InfiniteTimeSpan);
         }
+    }
+
+    // The profile in use and why the stored one couldn't be, swapped together.
+    private sealed record StoredProfile(ProfileDocument Document, IReadOnlyList<string> Problems)
+    {
+        public static StoredProfile Empty { get; } = new(new ProfileDocument(1), []);
+
+        public static StoredProfile Read(string? json) =>
+            json is null ? Empty : Profile.TryLoadStored(json, out var document, out var errors) ? new(document, []) : Empty with { Problems = errors };
     }
 }
