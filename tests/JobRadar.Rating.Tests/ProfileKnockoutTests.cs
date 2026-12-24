@@ -12,8 +12,9 @@ public sealed class ProfileKnockoutTests
 
     [Theory]
     [InlineData("Director of Marketing", TitleFit.Strong, false)]
-    [InlineData("Assistant to the Marketing Director", TitleFit.Partial, false)]
-    [InlineData("Assistant to the Marketing Director", TitleFit.Strong, true)]
+    [InlineData("Marketing Director Recruiter", TitleFit.Partial, false)]
+    [InlineData("Marketing Director Recruiter", TitleFit.Strong, true)]
+    [InlineData("Assistant to the Marketing Director", TitleFit.Partial, true)]
     [InlineData("Marketing Coordinator", TitleFit.Partial, true)]
     public void ATitleMustFitWellEnough(string title, TitleFit atLeast, bool excluded) =>
         Assert.Equal(excluded, Excluded(Score(new(1, ["Marketing Director"]), _posting with { Title = title }, atLeast: atLeast), "title"));
@@ -21,10 +22,10 @@ public sealed class ProfileKnockoutTests
     [Fact]
     public void ATitleMatchSaysWhatDiffers()
     {
-        var result = Score(new(1, ["Nurse", "Marketing Director"]), _posting with { Title = "Assistant to the Marketing Director" }, atLeast: TitleFit.Strong);
+        var result = Score(new(1, ["Nurse", "Marketing Director"]), _posting with { Title = "Marketing Director Recruiter" }, atLeast: TitleFit.Strong);
         var title = Assert.Single(result.Knockouts).Evidence.Title;
         Assert.Equal((TitleFit.Partial, "Marketing Director"), (title?.Fit, title?.Wanted));
-        Assert.Equal(["assistant"], title?.Differed);
+        Assert.Equal(["recruiter"], title?.Differed);
     }
 
     [Theory]

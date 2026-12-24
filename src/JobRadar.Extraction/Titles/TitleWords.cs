@@ -15,7 +15,8 @@ public static class Seniority
     /// The most confident match wins (high over medium over low), and the higher-priority level breaks ties, so
     /// "Senior Product Manager" is senior; a ladder ("Engineer II") counts only when no alias matched. Level words
     /// inside a phrase that isn't a level don't count: "Staff Nurse" has none, and "Senior Staff Nurse" is senior. Nor do
-    /// someone else's: "Assistant to the CEO" has none.
+    /// someone else's: "Assistant to the CEO" has none. An intern's title that names another level is still an intern's:
+    /// "Marketing Director Intern".
     /// </summary>
     public static SeniorityMatch? Detect(string cleanedTitle, LanguagePack pack) => TitleWords.Read(cleanedTitle, pack).Seniority;
 }
@@ -81,10 +82,23 @@ internal sealed record TitleWords(IReadOnlyList<string> Words, IReadOnlyList<Ali
 
         var matches = OwnLevels(MatchAliases(words, pack), words, starts, pack);
         var ladder = words.Count > 0 && pack.Ladders.TryGetValue(words[^1], out var last) ? last : null;
-        var best = matches.OrderBy(m => m.Alias.Confidence).ThenByDescending(m => pack.Priority(m.Alias.Level)).FirstOrDefault();
+        var intern = matches.FirstOrDefault(m => m.Alias.Level == "intern" && NamesTheJob(m.Start + m.Length));
+        var best = intern ?? matches.OrderBy(m => m.Alias.Confidence).ThenByDescending(m => pack.Priority(m.Alias.Level)).FirstOrDefault();
         var seniority = best is not null ? Found(best.Start, best.Length, best.Alias)
             : ladder is not null ? Found(words.Count - 1, 1, ladder) : null;
         return new(words, matches, ladder, seniority);
+
+        // Whether the word before this one is what the job is: the last of its part, leaving out a year, or right before
+        // where or for whom it is.
+        bool NamesTheJob(int next)
+        {
+            while (next < words.Count && !starts[next] && tokens[next].Kind == TokenKind.Number)
+            {
+                next++;
+            }
+
+            return next == words.Count || starts[next] || words[next] is "to" or "for" or "of" or "in" or "at" or "with";
+        }
 
         SeniorityMatch Found(int start, int length, CompiledAlias alias)
         {

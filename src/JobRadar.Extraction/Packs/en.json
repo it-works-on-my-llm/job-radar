@@ -79,7 +79,20 @@
     { "text": "ux", "words": "user experience" },
     { "text": "ui", "words": "user interface" },
     { "text": "vp", "words": "vice president" },
-    { "text": "mktg", "words": "marketing" }
+    { "text": "mktg", "words": "marketing" },
+    { "text": "math", "words": "mathematics" },
+    { "text": "maths", "words": "mathematics" }
+  ],
+  "internFields": [
+    { "text": "engineering", "words": "engineer" },
+    { "text": "development", "words": "developer" },
+    { "text": "design", "words": "designer" },
+    { "text": "nursing", "words": "nurse" },
+    { "text": "accounting", "words": "accountant" },
+    { "text": "teaching", "words": "teacher" },
+    { "text": "writing", "words": "writer" },
+    { "text": "recruiting", "words": "recruiter" },
+    { "text": "analytics", "words": "analyst" }
   ],
   "levelModifiers": ["intern", "junior", "mid", "senior", "staff", "principal", "lead"],
   "notLevels": [
@@ -87,6 +100,8 @@
     "staff rn", "staff physician", "staff therapist", "staff psychologist", "staff veterinarian", "staff assistant", "staff development",
     "medical staff", "support staff", "kitchen staff", "assistant principal", "vice principal", "elementary principal",
     "senior living", "senior care", "senior services", "senior center", "senior housing",
-    "graduate admissions", "graduate program", "graduate school", "graduate studies"
+    "graduate admissions", "graduate program", "graduate school", "graduate studies",
+    "intern program", "internship program", "intern coordinator", "internship coordinator", "intern recruiter",
+    "trainee program", "apprentice program", "apprenticeship program"
   ]
 }
