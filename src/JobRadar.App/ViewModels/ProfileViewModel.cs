@@ -13,8 +13,8 @@ public sealed record ProfileState(ProfileDocument Document, IReadOnlyList<string
 /// <summary>What saving a profile did, whether every posting was then rescored, and how many are Curated now, of how many.</summary>
 public sealed record ProfileSave(SaveProfileResult Result, bool Rescored, int Curated, int Total);
 
-/// <summary>What the Profile page reads and writes. Both can touch the database, so callers run them off the UI thread.</summary>
-public sealed record ProfileData(Func<ProfileState> Read, Func<ProfileDocument, Task<ProfileSave>> Save)
+/// <summary>What the Profile page reads, writes and checks. All of it can touch the database, so callers run it off the UI thread.</summary>
+public sealed record ProfileData(Func<ProfileState> Read, Func<ProfileDocument, Task<ProfileSave>> Save, Func<ProfileDocument, TitleCheck> Check)
 {
     public static ProfileData From(AppHost host)
     {
@@ -32,7 +32,7 @@ public sealed record ProfileData(Func<ProfileState> Read, Func<ProfileDocument, 
             var result = await host.SaveProfileAsync(document).ConfigureAwait(false);
             var (curated, total) = views.CountPostings();
             return new(result, host.RescoreFailures == failures, curated, total);
-        });
+        }, profile => TitleCheck.Run(profile, views.ListTitles()));
     }
 }
 
@@ -72,12 +72,12 @@ public sealed partial class ProfileViewModel : ObservableObject
 
     /// <summary>True once the stored profile is shown; nothing can be saved before that.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(DiscardCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(DiscardCommand), nameof(CheckTitlesCommand))]
     public partial bool IsLoaded { get; private set; }
 
     /// <summary>True while a save runs: the buttons and lists are off and the boxes are read-only.</summary>
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(DiscardCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(DiscardCommand), nameof(CheckTitlesCommand))]
     public partial bool IsSaving { get; private set; }
 
     [ObservableProperty]
@@ -194,6 +194,11 @@ public sealed partial class ProfileViewModel : ObservableObject
         {
             Message = "";
         }
+
+        if (!_keepsCheck && _checked.Contains(e.PropertyName ?? ""))
+        {
+            ClearCheck();
+        }
     }
 
     private bool CanEdit() => IsLoaded && !IsSaving;
@@ -236,7 +241,7 @@ public sealed partial class ProfileViewModel : ObservableObject
 
     private async Task<string> SaveFormAsync()
     {
-        var form = new ProfileForm(Titles, AvoidTitles, LevelFrom, LevelTo, Remote, Hybrid, OnSite, Places, PayAmount, PayCurrency, PayPeriod);
+        var form = Form();
         var document = form.ToDocument();
         var save = await Task.Run(() => _data.Save(document));
         Problems = form.InWords(save.Result.Errors);
@@ -248,7 +253,7 @@ public sealed partial class ProfileViewModel : ObservableObject
                 return SettingsViewModel.UnchangedText;
             default:
                 _stored = document;
-                Show(ProfileForm.From(document));
+                KeepingCheck(() => Show(ProfileForm.From(document)));
                 await RefreshAsync();
                 WriteSucceeded?.Invoke(this, EventArgs.Empty);
                 return save.Rescored ? Counted(save.Curated, save.Total) : SettingsViewModel.RescoreLaterText;
@@ -265,6 +270,8 @@ public sealed partial class ProfileViewModel : ObservableObject
 
     private static string Of(int curated, int total) =>
         string.Create(CultureInfo.CurrentCulture, $"Saved. {curated:N0} of {total:N0} {(total == 1 ? "posting" : "postings")}");
+
+    private ProfileForm Form() => new(Titles, AvoidTitles, LevelFrom, LevelTo, Remote, Hybrid, OnSite, Places, PayAmount, PayCurrency, PayPeriod);
 
     private void Show(ProfileForm form) =>
         (Titles, AvoidTitles, LevelFrom, LevelTo, Remote, Hybrid, OnSite, Places, PayAmount, PayCurrency, PayPeriod) = form;
