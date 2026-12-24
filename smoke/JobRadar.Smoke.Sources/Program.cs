@@ -13,7 +13,7 @@ using JobRadar.Sources.Transforms;
 using Microsoft.Data.Sqlite;
 
 // Runs the sources engine, the built-in definitions, the sanitizer, the description codec, plain-text flattening,
-// text normalization and tokenizing, the English language pack, title cleaning and keys, and
+// text normalization and tokenizing, the English language pack, title cleaning, keys and matching, and
 // structured value mappings and fields, and rule-set loading, validation, compiling, matching and scoring, and
 // migrations, score storage and the embedded starter rules, under Native AOT.
 try
@@ -59,6 +59,7 @@ try
     Check(pack is { Language: "en", ConfigVersion.Length: 64 } && pack.Ladders.ContainsKey("ii") && pack.Priority("staff") > pack.Priority("senior"), "language pack");
     Check(TitleCleaner.Clean("Senior Backend Engineer (m/w/d) " + char.ConvertFromUtf32(0x1F680)) == "Senior Backend Engineer"
         && TitleKeys.Derive("Sr. Software Engineer") == new TitleKeys("senior software engineer", "software engineer"), "title cleaning and keys");
+    Check(new TitleMatcher(["Data Analyst", "RevOps Manager"]).Match("Sr. Manager, Revenue Operations") is { Fit: TitleFit.Strong, Wanted: "RevOps Manager", Matched.Count: 3 }, "title matching");
     Check(StructuredMapping.Default.MapEmploymentType("Full-time") == EmploymentType.FullTime, "structured mapping");
     Check(StructuredFields.ConfigVersionOf(pack, StructuredMapping.Default).Length == 64, "structured config version");
     var source = new JobRadar.Data.SourceRow(1, "greenhouse", "acme", "Acme", JobRadar.Data.SourceStatus.Active, false, null, null, DateTimeOffset.UnixEpoch);
