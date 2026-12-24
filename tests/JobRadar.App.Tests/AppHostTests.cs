@@ -161,14 +161,15 @@ public sealed class AppHostTests : IDisposable
         var id = await SeedRemotePosting(_time.GetUtcNow());
         await using var host = Host();
         await host.StartAsync(_folder, _time, null, Ct);
-        Assert.Equal((71d, true), Score(host, id));
+        await host.SetThresholdAsync(90, Ct);
+        Assert.Equal((92d, true), Score(host, id));
         var changed = 0;
         host.PostingsChanged += (_, _) => Interlocked.Increment(ref changed);
 
         _time.Advance(TimeSpan.FromHours(54));
         await host.LastHourlyRun;
 
-        Assert.Equal((51d, false), Score(host, id));
+        Assert.Equal((84.5, false), Score(host, id));
         Assert.Equal((1, 0, 0), (Volatile.Read(ref changed), host.RescoreFailures, host.PruneFailures));
     }
 
@@ -179,7 +180,8 @@ public sealed class AppHostTests : IDisposable
         await using (var first = Host())
         {
             await first.StartAsync(_folder, _time, null, Ct);
-            Assert.Equal((71d, true), Score(first, id));
+            await first.SetThresholdAsync(90, Ct);
+            Assert.Equal((92d, true), Score(first, id));
         }
 
         // The app was closed meanwhile, so no hourly run saw the posting age.
@@ -188,7 +190,7 @@ public sealed class AppHostTests : IDisposable
         await using var host = Host();
         await host.StartAsync(_folder, later, null, Ct);
 
-        Assert.Equal((51d, false), Score(host, id));
+        Assert.Equal((84.5, false), Score(host, id));
     }
 
     [Fact]
@@ -197,11 +199,12 @@ public sealed class AppHostTests : IDisposable
         var id = await SeedRemotePosting(_time.GetUtcNow());
         await using var host = Host();
         await host.StartAsync(_folder, _time, null, Ct);
+        await host.SetThresholdAsync(90, Ct);
         Execute("CREATE TRIGGER no_rescore BEFORE UPDATE ON posting_score BEGIN SELECT RAISE(ABORT, 'no'); END;");
 
         _time.Advance(TimeSpan.FromHours(54));
         await host.LastHourlyRun;
-        Assert.Equal((1, 71d), (host.RescoreFailures, Score(host, id).Score));
+        Assert.Equal((1, 92d), (host.RescoreFailures, Score(host, id).Score));
 
         Execute("DROP TRIGGER no_rescore;");
         _time.Advance(AppHost.HourlyInterval);

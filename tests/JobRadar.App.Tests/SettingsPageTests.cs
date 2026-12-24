@@ -66,14 +66,14 @@ public sealed class SettingsPageTests : IAsyncDisposable
 
         page.ThresholdBox.Focus();
         page.ThresholdBox.SelectAll();
-        window.KeyTextInput("70");
+        window.KeyTextInput("90");
         Press(window, PhysicalKey.Tab);
         Assert.True(page.SaveThresholdButton.IsFocused);
         Press(window, PhysicalKey.Space);
         await Until(() => page.ThresholdMessageText.Text == "Saved. Every posting was rescored." && page.SaveThresholdButton.IsFocused);
 
         await Until(() => model.Current?.Rows.Count == 1);
-        Assert.Equal((Starter.Replace("\"threshold\": 60", "\"threshold\": 70", StringComparison.Ordinal), ActiveRules), (page.RulesBox.Text, page.RulesBox.Text));
+        Assert.Equal((Starter.Replace("\"threshold\": 60", "\"threshold\": 90", StringComparison.Ordinal), ActiveRules), (page.RulesBox.Text, page.RulesBox.Text));
     }
 
     [AvaloniaFact]
@@ -156,14 +156,14 @@ public sealed class SettingsPageTests : IAsyncDisposable
         var model = Assert.IsType<MainWindowViewModel>(window.DataContext);
         await model.SwitchTo(PostingView.Curated);
         Assert.Equal(2, model.Current?.Rows.Count);
-        page.RulesBox.Text = Starter.Replace("\"threshold\": 60", "\"threshold\": 70", StringComparison.Ordinal);
+        page.RulesBox.Text = Starter.Replace("\"threshold\": 60", "\"threshold\": 90", StringComparison.Ordinal);
 
         page.SaveRulesButton.Focus();
         Press(window, PhysicalKey.Space);
         await Until(() => page.RulesMessageText.Text == "Saved. Every posting was rescored." && page.SaveRulesButton.IsFocused);
 
         await Until(() => model.Current?.Rows.Count == 1);
-        Assert.Equal("70", page.ThresholdBox.Text);
+        Assert.Equal("90", page.ThresholdBox.Text);
     }
 
     [AvaloniaFact]
@@ -198,7 +198,7 @@ public sealed class SettingsPageTests : IAsyncDisposable
         Dispatcher.UIThread.RunJobs();
     }
 
-    // A started host with a remote posting (71 points) and a hybrid one (63.5), wired as the app wires it, on the Settings tab.
+    // A started host with a new posting (92 points) and one from 54 hours ago (84.5), wired as the app wires it, on the Settings tab.
     private async Task<(MainWindow Window, SettingsView Page)> Show(Func<SettingsData, SettingsData>? change = null)
     {
         await using (var database = Database.Open(_folder))
@@ -207,10 +207,10 @@ public sealed class SettingsPageTests : IAsyncDisposable
             var board = await sources.AddSourceAsync("greenhouse", "example-co", null, Ct);
             await sources.SetStatusAsync(board, SourceStatus.Disabled, Ct);
             var now = _time.GetUtcNow();
-            IncomingPosting Posting(int id, int workplace) => new(
+            IncomingPosting Posting(int id, int hoursOld) => new(
                 id, $"{id}", "Widget Engineer", $"https://jobs.example.com/{id}", null, null,
-                new PostingFields("Widget Engineer", null, null, null, null, "Example Co", null, null, workplace, null, null, null, null, null, null, now.ToUnixTimeSeconds(), null, null, null));
-            await postings.IngestAsync(board, [Posting(1, 1), Posting(2, 2)], false, now, cancellationToken: Ct);
+                new PostingFields("Widget Engineer", null, null, null, null, "Example Co", null, null, 1, null, null, null, null, null, null, now.AddHours(-hoursOld).ToUnixTimeSeconds(), null, null, null));
+            await postings.IngestAsync(board, [Posting(1, 0), Posting(2, 54)], false, now, cancellationToken: Ct);
         }
 
         await _host.StartAsync(_folder, _time, null, Ct);

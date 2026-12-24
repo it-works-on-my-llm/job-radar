@@ -15,9 +15,10 @@ public sealed class SaveRulesTests : IAsyncDisposable
     private readonly AppHost _host = new(_ => new HttpFetcher(new StubHandler()));
     private int _changed;
 
-    // Fresh postings under the starter rules: a remote one scores 71 and a hybrid one 63.5, both over its threshold of 60.
-    private long _remote;
-    private long _hybrid;
+    // Under the starter rules with nothing set in the profile, a new posting scores 77 + 15 = 92 and one from 54 hours ago
+    // 77 + 7.5 = 84.5, both over the threshold of 60.
+    private long _new;
+    private long _older;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -54,16 +55,17 @@ public sealed class SaveRulesTests : IAsyncDisposable
     {
         await Start();
         var before = Active;
-        var rules = Starter.Replace("\"hybrid\": 0.7", "\"hybrid\": 0.9", StringComparison.Ordinal).Replace("\"Starter\"", "\"Mine\"", StringComparison.Ordinal);
+        var rules = Starter.Replace("\"scale\": 48", "\"scale\": 24", StringComparison.Ordinal).Replace("\"Starter\"", "\"Mine\"", StringComparison.Ordinal);
         _time.Advance(TimeSpan.FromMinutes(1));
 
         var result = await _host.SaveRulesAsync(rules, Ct);
 
         Assert.Equal((SaveRulesOutcome.Saved, 0), (result.Outcome, result.Errors.Count));
         Assert.Equal(("Mine", rules, 2L), (Active.Name, Active.Document, Versions()));
-        Assert.Equal([(_remote, Active.Version), (_hybrid, Active.Version)], Stored());
-        Assert.Null(Scores.GetScore(_hybrid, before.Version));
-        Assert.Equal((68.5, _time.GetUtcNow()), (Score(_hybrid).Score, Scores.GetScore(_hybrid, Active.Version)?.ScoredAt));
+        Assert.Equal([(_new, Active.Version), (_older, Active.Version)], Stored());
+        Assert.Null(Scores.GetScore(_older, before.Version));
+        // 48 hours past the first 6 is now two halvings: 77 + 3.75.
+        Assert.Equal((80.75, _time.GetUtcNow()), (Score(_older).Score, Scores.GetScore(_older, Active.Version)?.ScoredAt));
         Assert.Equal((1, 0), (_changed, _host.RescoreFailures));
     }
 
@@ -89,7 +91,7 @@ public sealed class SaveRulesTests : IAsyncDisposable
         Assert.All(results, r => Assert.Equal(SaveRulesOutcome.Saved, r.Outcome));
         Assert.Equal((3L, 1L), (Versions(), Count("SELECT count(*) FROM rule_set_version WHERE active = 1;")));
         Assert.Equal(3, Active.Version);
-        Assert.Equal([(_remote, 3L), (_hybrid, 3L)], Stored());
+        Assert.Equal([(_new, 3L), (_older, 3L)], Stored());
     }
 
     [Theory]
@@ -102,12 +104,12 @@ public sealed class SaveRulesTests : IAsyncDisposable
 
         var result = await _host.SaveRulesAsync(Starter.Replace("\"Starter\"", "\"Mine\"", StringComparison.Ordinal), Ct);
         Assert.Equal((SaveRulesOutcome.Saved, "Mine", 1, 1), (result.Outcome, Active.Name, _host.RescoreFailures, _changed));
-        Assert.Contains((_remote, 1L), Stored());
+        Assert.Contains((_new, 1L), Stored());
 
         Execute("DROP TRIGGER broken;");
         _time.Advance(AppHost.HourlyInterval);
         await _host.LastHourlyRun;
-        Assert.Equal([(_remote, 2L), (_hybrid, 2L)], Stored());
+        Assert.Equal([(_new, 2L), (_older, 2L)], Stored());
         Assert.Equal(1, _host.RescoreFailures);
     }
 
@@ -115,19 +117,19 @@ public sealed class SaveRulesTests : IAsyncDisposable
     public async Task TheThresholdChangesWhatIsCuratedAndNothingElseInTheRules()
     {
         await Start();
-        Assert.Equal(((71d, true), (63.5, true)), (Score(_remote), Score(_hybrid)));
+        Assert.Equal(((92d, true), (84.5, true)), (Score(_new), Score(_older)));
 
-        var result = await _host.SetThresholdAsync(70, Ct);
+        var result = await _host.SetThresholdAsync(90, Ct);
 
         Assert.Equal(SaveRulesOutcome.Saved, result.Outcome);
-        Assert.Equal(((71d, true), (63.5, false)), (Score(_remote), Score(_hybrid)));
+        Assert.Equal(((92d, true), (84.5, false)), (Score(_new), Score(_older)));
         var expected = JsonNode.Parse(Starter);
         Assert.NotNull(expected);
-        expected["threshold"] = 70;
+        expected["threshold"] = 90;
         Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(Active.Document)));
-        Assert.Equal(Starter.Replace("\"threshold\": 60", "\"threshold\": 70", StringComparison.Ordinal), Active.Document);
+        Assert.Equal(Starter.Replace("\"threshold\": 60", "\"threshold\": 90", StringComparison.Ordinal), Active.Document);
 
-        Assert.Equal(SaveRulesOutcome.Unchanged, (await _host.SetThresholdAsync(70, Ct)).Outcome);
+        Assert.Equal(SaveRulesOutcome.Unchanged, (await _host.SetThresholdAsync(90, Ct)).Outcome);
         Assert.Equal(["/threshold: must be from 0 to 100."], (await _host.SetThresholdAsync(100.5, Ct)).Errors);
         Assert.Equal(2, Versions());
     }
@@ -159,10 +161,10 @@ public sealed class SaveRulesTests : IAsyncDisposable
         await using var next = new AppHost(_ => new HttpFetcher(new StubHandler()));
         await next.StartAsync(_folder, _time, null, Ct);
         Assert.Equal("Mine", next.Scores?.GetActiveRuleSet()?.Name);
-        Assert.Contains((_remote, 2L), Stored());
+        Assert.Contains((_new, 2L), Stored());
         _time.Advance(AppHost.HourlyInterval);
         await next.LastHourlyRun;
-        Assert.Equal([(_remote, 2L), (_hybrid, 2L)], Stored());
+        Assert.Equal([(_new, 2L), (_older, 2L)], Stored());
     }
 
     [Fact]
@@ -177,12 +179,12 @@ public sealed class SaveRulesTests : IAsyncDisposable
             var board = await sources.AddSourceAsync("greenhouse", "example-co", null, Ct);
             await sources.SetStatusAsync(board, SourceStatus.Disabled, Ct);
             var now = _time.GetUtcNow();
-            IncomingPosting Posting(int id, int workplace) => new(
+            IncomingPosting Posting(int id, int hoursOld) => new(
                 id, $"{id}", "Widget Engineer", $"https://jobs.example.com/{id}", null, null,
-                new PostingFields("Widget Engineer", null, null, null, null, "Example Co", null, null, workplace, null, null, null, null, null, null, now.ToUnixTimeSeconds(), null, null, null));
-            await postings.IngestAsync(board, [Posting(1, 1), Posting(2, 2)], false, now, cancellationToken: Ct);
+                new PostingFields("Widget Engineer", null, null, null, null, "Example Co", null, null, 1, null, null, null, null, null, null, now.AddHours(-hoursOld).ToUnixTimeSeconds(), null, null, null));
+            await postings.IngestAsync(board, [Posting(1, 0), Posting(2, 54)], false, now, cancellationToken: Ct);
             var stored = postings.ListBySource(board);
-            (_remote, _hybrid) = (stored[0].Id, stored[1].Id);
+            (_new, _older) = (stored[0].Id, stored[1].Id);
         }
 
         await _host.StartAsync(_folder, _time, null, Ct);

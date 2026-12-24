@@ -102,9 +102,9 @@ try
     IReadOnlyList<string>? Elsewhere(params string[] locations) => ohio.Compare(new("Baker", "", null, "onsite", null, null, null, null, null) { Locations = locations }).ElsewhereIn;
     Check(Elsewhere("Columbus, OH") is null && Elsewhere("United States") is null && Elsewhere("United States", "Denver, CO") is ["Denver, CO"], "place names");
 
-    // The embedded starter rules: a fresh hybrid posting with no salary scores 40 + 17.5 + 6 + 0.
+    // The embedded starter rules with an empty profile: a fresh posting gets everything but the 8 for benefits.
     var starter = Scorer.Score(ScoringPlan.Compile(DefaultRuleSet.Load()), CompiledProfile.Empty, new("Engineer", "", null, "hybrid", null, null, null, null, DateTimeOffset.UnixEpoch), DateTimeOffset.UnixEpoch);
-    Check(starter is { Score: 63.5, Curated: true, Factors.Count: 4 }, "starter rules");
+    Check(starter is { Score: 92, Curated: true, Excluded: false, Factors.Count: 6 }, "starter rules");
 
     // Every migration on a fresh database, then one score saved and read back through the stores.
     var folder = Directory.CreateTempSubdirectory("jobradar-smoke-");
