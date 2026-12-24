@@ -37,7 +37,7 @@ public sealed class PostingExtractorTests
             new PostingFields(
                 "Sr. Software Engineer", "senior software engineer", "software engineer", "senior", 0, "Acme Inc", "Engineering",
                 """["Berlin","US"]""", 1, 1, 12000000, 15000000, "USD", 1, 1793577600, 1793577600, null,
-                StructuredFields.ConfigVersionOf(LanguagePack.English, StructuredMapping.Default), 1),
+                StructuredFields.ConfigVersionOf(LanguagePack.English, StructuredMapping.Default), 2),
             fields with { Evidence = null });
     }
 
@@ -80,7 +80,7 @@ public sealed class PostingExtractorTests
         Assert.Equal(
             new PostingFields(
                 "Backend Engineer", "backend engineer", "backend engineer", null, null, "Acme", "Platform", """["Denver, CO"]""",
-                null, null, null, null, null, null, 1795132800, 1794297600, null, fields.ConfigVersion, 1),
+                null, null, null, null, null, null, 1795132800, 1794297600, null, fields.ConfigVersion, 2),
             fields with { Evidence = null });
     }
 

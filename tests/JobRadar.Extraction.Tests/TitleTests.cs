@@ -36,6 +36,23 @@ public sealed class TitleTests
     public void SeniorityIsFound(string title, string level, Confidence confidence, string words) =>
         Assert.Equal(new SeniorityMatch(level, confidence, words), Seniority.Detect(title));
 
+    [Theory]
+    [InlineData("Staff Nurse", null)]
+    [InlineData("Staff Nurses, ICU", null)]
+    [InlineData("Senior Staff Nurse", "senior")]
+    [InlineData("Staff Accountant", null)]
+    [InlineData("Staff Attorney II", "mid")]
+    [InlineData("Junior Staff Writer", "junior")]
+    [InlineData("Staff Pharmacist", null)]
+    [InlineData("Chief of Staff", null)]
+    [InlineData("Director, Chief of Staff", "director")]
+    [InlineData("Lead Generation Manager", "manager")]
+    [InlineData("Tech Lead Generation", null)]
+    [InlineData("School Principal", null)]
+    [InlineData("Staff Engineer", "staff")]
+    [InlineData("Principal Engineer", "principal")]
+    public void PhrasesThatOnlyLookLikeLevelsAreIgnored(string title, string? level) => Assert.Equal(level, Seniority.Detect(title)?.Level);
+
     [Fact]
     public void ATitleWithoutSeniorityHasNone() => Assert.Null(Seniority.Detect("Graphic Designer"));
 
@@ -47,6 +64,8 @@ public sealed class TitleTests
     [InlineData("Team Lead, Platform", "lead platform", "platform")]
     [InlineData("Développeur Sénior", "developpeur senior", "developpeur")]
     [InlineData("Lead", "lead", "lead")]
+    [InlineData("Senior Staff Nurse", "senior staff nurse", "staff nurse")]
+    [InlineData("Chief of Staff", "chief of staff", "chief of staff")]
     public void KeysAreDerived(string title, string titleKey, string familyKey) =>
         Assert.Equal(new TitleKeys(titleKey, familyKey), TitleKeys.Derive(title));
 }

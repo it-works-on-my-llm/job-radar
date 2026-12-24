@@ -16,6 +16,9 @@ public enum Confidence
 /// <summary>A word or phrase that names a seniority level, as stored in a pack.</summary>
 public sealed record PackAlias(string? Text, string? Level, Confidence? Confidence);
 
+/// <summary>An abbreviation and the words it stands for, as stored in a pack.</summary>
+public sealed record PackExpansion(string? Text, string? Words);
+
 // Pack schema v1. Every member is nullable so the validator, not the deserializer, reports missing members.
 // Unknown members and confidence values fail at load.
 public sealed record PackDocument(
@@ -25,7 +28,10 @@ public sealed record PackDocument(
     IReadOnlyList<PackAlias>? Aliases,
     IReadOnlyList<PackAlias>? Ladders,
     IReadOnlyList<string>? GenderTags,
-    IReadOnlyList<string>? WorkplaceWords);
+    IReadOnlyList<string>? WorkplaceWords,
+    IReadOnlyList<PackExpansion>? Expansions,
+    IReadOnlyList<string>? LevelModifiers,
+    IReadOnlyList<string>? NotLevels);
 
 /// <summary>An alias or ladder entry as the folded word tokens a title is matched with.</summary>
 public sealed record CompiledAlias(IReadOnlyList<string> Tokens, string Level, Confidence Confidence);
@@ -40,6 +46,7 @@ public sealed class LanguagePack
     private static readonly Lazy<LanguagePack> _english = new(() => Load(Embedded.Read("Packs.en.json")));
 
     private readonly Dictionary<string, int> _priority;
+    private readonly List<string[]> _notLevels;
 
     private LanguagePack(PackDocument pack, string configVersion)
     {
@@ -49,6 +56,9 @@ public sealed class LanguagePack
         Ladders = pack.Ladders!.Select(Compile).ToDictionary(a => a.Tokens[0], StringComparer.Ordinal);
         GenderTags = pack.GenderTags!;
         WorkplaceWords = pack.WorkplaceWords!;
+        Expansions = pack.Expansions!.ToDictionary(e => Words(e.Text!)[0], e => Words(e.Words!), StringComparer.Ordinal);
+        LevelModifiers = pack.LevelModifiers!.ToHashSet(StringComparer.Ordinal);
+        _notLevels = pack.NotLevels!.Select(phrase => Words(phrase).Select(Singular).ToArray()).ToList();
         ConfigVersion = configVersion;
     }
 
@@ -67,11 +77,45 @@ public sealed class LanguagePack
 
     public IReadOnlyList<string> WorkplaceWords { get; }
 
+    /// <summary>The words each abbreviation stands for, by its one token.</summary>
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> Expansions { get; }
+
+    /// <summary>Levels that only modify a job ("Senior Nurse" is a nurse); the others, such as director, are part of it.</summary>
+    public IReadOnlySet<string> LevelModifiers { get; }
+
     /// <summary>The lowercase hex SHA-256 of the pack's bytes, so results can name the rules that made them.</summary>
     public string ConfigVersion { get; }
 
     /// <summary>A level's priority: when several aliases match, the highest wins.</summary>
     public int Priority(string level) => _priority[level];
+
+    /// <summary>
+    /// A folded word without its plural "s": dropped from words longer than three letters unless they end in ss, us or is.
+    /// Meant for comparing words, not for showing them.
+    /// </summary>
+    internal static string Singular(string word) =>
+        word.Length > 3 && word[^1] == 's' && word[^2] is not ('s' or 'u' or 'i') ? word[..^1] : word;
+
+    /// <summary>
+    /// Which of a title's folded words are inside a phrase whose words aren't a level, such as "staff nurse" or
+    /// "chief of staff". Plurals match too.
+    /// </summary>
+    internal bool[] InsideNotLevels(IReadOnlyList<string> words)
+    {
+        var inside = new bool[words.Count];
+        for (var i = 0; i < words.Count; i++)
+        {
+            foreach (var phrase in _notLevels)
+            {
+                if (i + phrase.Length <= words.Count && phrase.Select((word, j) => word == Singular(words[i + j])).All(same => same))
+                {
+                    Array.Fill(inside, true, i, phrase.Length);
+                }
+            }
+        }
+
+        return inside;
+    }
 
     /// <summary>Reads and validates a pack, throwing <see cref="InvalidDataException"/> with every problem found.</summary>
     public static LanguagePack Load(byte[] json)
@@ -138,6 +182,30 @@ public sealed class LanguagePack
                 errors.Add(string.IsNullOrWhiteSpace(word) ? $"{name}: an entry is empty."
                     : !words.Add(word) ? $"{name}: '{word}' is listed twice." : "");
             }
+        }
+
+        var abbreviations = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var expansion in Listed(pack.Expansions, "expansions"))
+        {
+            var tokens = Words(expansion.Text ?? "");
+            errors.Add(tokens.Count != 1 ? $"expansions: '{expansion.Text}' must be one word."
+                : !abbreviations.Add(tokens[0]) ? $"expansions: '{expansion.Text}' is listed twice." : "");
+            errors.Add(Words(expansion.Words ?? "").Count == 0 ? $"expansions: '{expansion.Text}' needs the words it stands for." : "");
+        }
+
+        var modifiers = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var level in Listed(pack.LevelModifiers, "levelModifiers"))
+        {
+            errors.Add(!levels.Contains(level) ? $"levelModifiers: '{level}' isn't a known level."
+                : !modifiers.Add(level) ? $"levelModifiers: '{level}' is listed twice." : "");
+        }
+
+        var phrases = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var phrase in Listed(pack.NotLevels, "notLevels"))
+        {
+            var tokens = Words(phrase ?? "");
+            errors.Add(tokens.Count < 2 ? $"notLevels: '{phrase}' must be at least two words."
+                : !phrases.Add(string.Join(' ', tokens)) ? $"notLevels: '{phrase}' is listed twice." : "");
         }
 
         errors.RemoveAll(e => e.Length == 0);

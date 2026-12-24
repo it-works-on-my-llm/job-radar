@@ -75,7 +75,7 @@ public sealed record StructuredFields(
     string ConfigVersion)
 {
     /// <summary>Raised whenever the extractor's rules change, so stored results can be found and redone.</summary>
-    public const int ExtractorVersion = 1;
+    public const int ExtractorVersion = 2;
 
     /// <summary>The lowercase hex SHA-256 of the pack's and the mapping's ConfigVersion joined with '|'.</summary>
     public static string ConfigVersionOf(LanguagePack pack, StructuredMapping mapping)

@@ -49,5 +49,34 @@
     { "text": "l7", "level": "principal", "confidence": "low" }
   ],
   "genderTags": ["m/w/d", "w/m/d", "m/f/d", "f/m/d", "m/w/x", "f/m/x", "d/f/m", "h/f", "f/h", "m/f", "all genders", "gn"],
-  "workplaceWords": ["remote", "hybrid", "onsite", "on-site", "in office", "in-office"]
+  "workplaceWords": ["remote", "hybrid", "onsite", "on-site", "in office", "in-office"],
+  "expansions": [
+    { "text": "revops", "words": "revenue operations" },
+    { "text": "ops", "words": "operations" },
+    { "text": "gtm", "words": "go to market" },
+    { "text": "rn", "words": "registered nurse" },
+    { "text": "lpn", "words": "licensed practical nurse" },
+    { "text": "np", "words": "nurse practitioner" },
+    { "text": "swe", "words": "software engineer" },
+    { "text": "sde", "words": "software engineer" },
+    { "text": "sre", "words": "site reliability engineer" },
+    { "text": "sdr", "words": "sales development representative" },
+    { "text": "bdr", "words": "business development representative" },
+    { "text": "mgr", "words": "manager" },
+    { "text": "dir", "words": "director" },
+    { "text": "rep", "words": "representative" },
+    { "text": "admin", "words": "administrator" },
+    { "text": "asst", "words": "assistant" },
+    { "text": "assoc", "words": "associate" },
+    { "text": "coord", "words": "coordinator" },
+    { "text": "dev", "words": "developer" },
+    { "text": "hr", "words": "human resources" },
+    { "text": "qa", "words": "quality assurance" },
+    { "text": "ux", "words": "user experience" },
+    { "text": "ui", "words": "user interface" },
+    { "text": "vp", "words": "vice president" },
+    { "text": "mktg", "words": "marketing" }
+  ],
+  "levelModifiers": ["intern", "junior", "mid", "senior", "staff", "principal", "lead"],
+  "notLevels": ["staff nurse", "staff accountant", "staff attorney", "staff writer", "staff pharmacist", "chief of staff", "lead generation", "school principal"]
 }

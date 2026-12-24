@@ -72,7 +72,7 @@ public sealed class StructuredMappingTests
         var copy = StructuredMapping.Load([.. MappingBytes(), .. "\n"u8]);
         Assert.NotEqual(StructuredMapping.Default.ConfigVersion, copy.ConfigVersion);
         Assert.NotEqual(version, StructuredFields.ConfigVersionOf(LanguagePack.English, copy));
-        Assert.Equal(1, StructuredFields.ExtractorVersion);
+        Assert.Equal(2, StructuredFields.ExtractorVersion);
     }
 
     private static byte[] MappingBytes()
