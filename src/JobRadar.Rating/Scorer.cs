@@ -113,18 +113,21 @@ public static class Scorer
         }
     }
 
+    /// <summary>How many of a pay period make a year of full-time work, or null when the period isn't known.</summary>
+    internal static double? PerYear(string? period) => period switch
+    {
+        "year" => 1,
+        "month" => 12,
+        "week" => 52,
+        "day" => 260,
+        "hour" => 2080,
+        _ => null,
+    };
+
     /// <summary>The salary as a yearly amount in the factor's currency, or null when it's in another currency or period is unknown.</summary>
     private static double? AnnualSalary(SalaryFactor factor, ScoringInput input)
     {
-        double? perYear = input.SalaryPeriod switch
-        {
-            "year" => 1,
-            "month" => 12,
-            "week" => 52,
-            "day" => 260,
-            "hour" => 2080,
-            _ => null,
-        };
+        var perYear = PerYear(input.SalaryPeriod);
         if (perYear is null || input.SalaryCurrency is not { } currency || !string.Equals(currency, factor.Currency, StringComparison.OrdinalIgnoreCase))
         {
             return null;
