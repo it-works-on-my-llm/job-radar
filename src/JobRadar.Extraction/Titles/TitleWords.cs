@@ -121,6 +121,9 @@ internal sealed record TitleWords(IReadOnlyList<string> Words, IReadOnlyList<Ali
 
     private static bool Spaced(string s, int at) => at > 0 && s[at - 1] == ' ' && at + 1 < s.Length && s[at + 1] == ' ';
 
+    /// <summary>One part's levels, without someone else's.</summary>
+    internal static List<AliasMatch> OwnLevels(List<string> part, LanguagePack pack) => OwnLevels(MatchAliases(part, pack), part, part.ConvertAll(_ => false), pack);
+
     /// <summary>
     /// Leaves out the levels of someone else: those after "to", "for" or "of", up to the end of that part of the title.
     /// They count when a level comes right before, as in "Mid to Senior Engineer" or "VP of Sales". The "of" of a phrase
