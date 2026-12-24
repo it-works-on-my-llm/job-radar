@@ -32,10 +32,23 @@ public sealed class CompiledProfile
             : null;
         _workModes = Texts(document.WorkModes).ToHashSet(StringComparer.Ordinal);
         _places = Texts(document.Places).ConvertAll(Profile.WordsOf);
+        if (document.Pay is { Minimum: { } minimum, Currency: { } currency } pay)
+        {
+            Pay = ((double)minimum * (Scorer.PerYear(pay.Period) ?? 1), currency);
+        }
     }
 
-    /// <summary>A profile with nothing set: no rule that uses it excludes a posting.</summary>
+    /// <summary>A profile with nothing set: no rule that uses it excludes a posting or takes points from it.</summary>
     public static CompiledProfile Empty { get; } = new(new ProfileDocument(1));
+
+    /// <summary>The least pay wanted, as a yearly amount and its currency.</summary>
+    public (double Annual, string Currency)? Pay { get; }
+
+    public bool HasTitles => _titles is not null;
+
+    public bool HasLevels => _levels is not null;
+
+    public bool HasWorkModes => _workModes.Count > 0;
 
     /// <summary>Compiles a profile, throwing <see cref="InvalidDataException"/> if <see cref="Profile.Validate"/> reports anything.</summary>
     public static CompiledProfile Compile(ProfileDocument document)
@@ -53,7 +66,7 @@ public sealed class CompiledProfile
             title.Count > 0 ? _titles?.Match(input.Title) : null,
             _avoid.Find(phrase => Contains(title, phrase.Words)).Text,
             Level(input.Title),
-            _workModes.Count == 0 ? null : input.Workplace is null or "unknown" ? "unknown" : _workModes.Contains(input.Workplace) ? "wanted" : "other",
+            !HasWorkModes ? null : input.Workplace is null or "unknown" ? "unknown" : _workModes.Contains(input.Workplace) ? "wanted" : "other",
             _places.Count > 0 && input.Workplace is "onsite" or "hybrid" && input.Locations.Count > 0
                 && !input.Locations.Any(location => _places.Exists(place => Contains(Profile.WordsOf(location), place)))
                 ? input.Locations : null);

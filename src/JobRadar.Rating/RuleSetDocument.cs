@@ -74,6 +74,10 @@ public sealed record MissingPolicy(MissingMode? Policy, double? Value);
 [JsonDerivedType(typeof(SalaryFactor), "salary")]
 [JsonDerivedType(typeof(AgeFactor), "age")]
 [JsonDerivedType(typeof(CompanyListFactor), "companyList")]
+[JsonDerivedType(typeof(TitleMatchFactor), "titleMatch")]
+[JsonDerivedType(typeof(LevelFitFactor), "levelFit")]
+[JsonDerivedType(typeof(WantedWorkModeFactor), "wantedWorkMode")]
+[JsonDerivedType(typeof(PayAgainstMinimumFactor), "payAgainstMinimum")]
 public abstract record Factor(string? Id, double? MaxPoints, ValueFunction? Value, MissingPolicy? Missing);
 
 /// <summary>Field weights for concept matches; a missing weight counts as 0.</summary>
@@ -104,6 +108,25 @@ public sealed record AgeFactor(string? Id, double? MaxPoints, ValueFunction? Val
 
 /// <summary>Whether the posting's company is on the list.</summary>
 public sealed record CompanyListFactor(string? Id, double? MaxPoints, IReadOnlyList<string>? Companies, ValueFunction? Value, MissingPolicy? Missing)
+    : Factor(Id, MaxPoints, Value, Missing);
+
+// The factors below compare the posting with the profile. When its profile field isn't set,
+// anything is fine and each scores in full; its missing value is for postings that don't give the detail.
+
+/// <summary>How well the title fits a wanted one, looked up in a table keyed strong, partial and none.</summary>
+public sealed record TitleMatchFactor(string? Id, double? MaxPoints, ValueFunction? Value, MissingPolicy? Missing)
+    : Factor(Id, MaxPoints, Value, Missing);
+
+/// <summary>Steps the posting's level is outside the wanted range: 0 inside, positive above, negative below.</summary>
+public sealed record LevelFitFactor(string? Id, double? MaxPoints, ValueFunction? Value, MissingPolicy? Missing)
+    : Factor(Id, MaxPoints, Value, Missing);
+
+/// <summary>Whether the work mode is wanted, looked up in a table keyed wanted, other and unknown.</summary>
+public sealed record WantedWorkModeFactor(string? Id, double? MaxPoints, ValueFunction? Value, MissingPolicy? Missing)
+    : Factor(Id, MaxPoints, Value, Missing);
+
+/// <summary>The posting's yearly pay divided by the least wanted: 1 is exactly the minimum.</summary>
+public sealed record PayAgainstMinimumFactor(string? Id, double? MaxPoints, SalaryBound? Bound, ValueFunction? Value, MissingPolicy? Missing)
     : Factor(Id, MaxPoints, Value, Missing);
 
 /// <summary>Turns a factor's input into a value from 0 to 1.</summary>
