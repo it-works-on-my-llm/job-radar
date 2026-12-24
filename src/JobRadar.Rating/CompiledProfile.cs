@@ -9,7 +9,8 @@ public sealed record LevelEvidence(string Level, int StepsOutside);
 /// <summary>
 /// How a posting compares with a profile. A member is null when its profile field isn't set or the posting doesn't say:
 /// the wanted title that fits best, the phrase to avoid its title has, its level, and whether its work mode is "wanted",
-/// "other" or "unknown". ElsewhereIn holds the locations of an on-site or hybrid posting in none of the wanted places.
+/// "other" or "unknown". ElsewhereIn holds the locations of an on-site or hybrid posting in none of the wanted places,
+/// without those that name only a country or no place, such as "Multiple locations".
 /// </summary>
 public sealed record ProfileComparison(TitleMatch? Title, string? Avoided, LevelEvidence? Level, string? WorkMode, IReadOnlyList<string>? ElsewhereIn);
 
@@ -20,7 +21,7 @@ public sealed class CompiledProfile
     private readonly List<(string Text, IReadOnlyList<string> Words)> _avoid;
     private readonly (int From, int To)? _levels;
     private readonly HashSet<string> _workModes;
-    private readonly List<IReadOnlyList<string>> _places;
+    private readonly List<Place> _places;
 
     private CompiledProfile(ProfileDocument document)
     {
@@ -31,7 +32,7 @@ public sealed class CompiledProfile
             ? (range.From is { } from ? Profile.Step(from) : 0, range.To is { } to ? Profile.Step(to) : Profile.Levels.Count - 1)
             : null;
         _workModes = Texts(document.WorkModes).ToHashSet(StringComparer.Ordinal);
-        _places = Texts(document.Places).ConvertAll(Profile.WordsOf);
+        _places = Texts(document.Places).ConvertAll(Place.Wanted);
         if (document.Pay is { Minimum: { } minimum, Currency: { } currency } pay)
         {
             Pay = ((double)minimum * (Scorer.PerYear(pay.Period) ?? 1), currency);
@@ -67,9 +68,15 @@ public sealed class CompiledProfile
             _avoid.Find(phrase => Contains(title, phrase.Words)).Text,
             Level(input.Title),
             !HasWorkModes ? null : input.Workplace is null or "unknown" ? "unknown" : _workModes.Contains(input.Workplace) ? "wanted" : "other",
-            _places.Count > 0 && input.Workplace is "onsite" or "hybrid" && input.Locations.Count > 0
-                && !input.Locations.Any(location => _places.Exists(place => Contains(Profile.WordsOf(location), place)))
-                ? input.Locations : null);
+            _places.Count > 0 && input.Workplace is "onsite" or "hybrid" ? Elsewhere(input.Locations) : null);
+    }
+
+    // The locations, when at least one names a place and none fits.
+    private List<string>? Elsewhere(IReadOnlyList<string> locations)
+    {
+        var read = locations.Select(text => (Text: text, Place: Place.Location(text))).ToList();
+        var named = read.Where(location => location.Place.NamesAPlace).Select(location => location.Text).ToList();
+        return named.Count == 0 || read.Exists(location => _places.Exists(location.Place.Fits)) ? null : named;
     }
 
     // A level read with low confidence, such as a manager's, counts as unknown.

@@ -97,6 +97,11 @@ try
     var fitted = Scorer.Score(ScoringPlan.Compile(profileRules), CompiledProfile.Compile(profile ?? new(1)), new("Senior Registered Nurse", "", null, null, 6000, null, "USD", "hour", null), DateTimeOffset.UnixEpoch);
     Check(ScoreExplanation.Decode(ScoreExplanation.Encode(fitted)) is { Knockouts: [{ Id: "l", Evidence.Level: { Level: "senior", StepsOutside: 1 } }], Factors: [{ NotSet: true, Value: 1 }, { Points: 50, Evidence.PayRatio: 2 }] }, "profile scoring");
 
+    // The embedded place names: "OH" is in Ohio, and a country alone isn't a place.
+    var ohio = CompiledProfile.Compile(new(1, Places: ["Ohio"]));
+    IReadOnlyList<string>? Elsewhere(params string[] locations) => ohio.Compare(new("Baker", "", null, "onsite", null, null, null, null, null) { Locations = locations }).ElsewhereIn;
+    Check(Elsewhere("Columbus, OH") is null && Elsewhere("United States") is null && Elsewhere("United States", "Denver, CO") is ["Denver, CO"], "place names");
+
     // The embedded starter rules: a fresh hybrid posting with no salary scores 40 + 17.5 + 6 + 0.
     var starter = Scorer.Score(ScoringPlan.Compile(DefaultRuleSet.Load()), CompiledProfile.Empty, new("Engineer", "", null, "hybrid", null, null, null, null, DateTimeOffset.UnixEpoch), DateTimeOffset.UnixEpoch);
     Check(starter is { Score: 63.5, Curated: true, Factors.Count: 4 }, "starter rules");
