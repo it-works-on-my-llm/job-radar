@@ -13,7 +13,8 @@ public static class Seniority
     /// <summary>
     /// Matches the pack's aliases as whole token sequences over the folded words, longest first at each position.
     /// The most confident match wins (high over medium over low), and the higher-priority level breaks ties, so
-    /// "Senior Product Manager" is senior; a ladder ("Engineer II") counts only when no alias matched.
+    /// "Senior Product Manager" is senior; a ladder ("Engineer II") counts only when no alias matched. Level words
+    /// inside a phrase that isn't a level don't count: "Staff Nurse" has none, and "Senior Staff Nurse" is senior.
     /// </summary>
     public static SeniorityMatch? Detect(string cleanedTitle, LanguagePack pack) => TitleWords.Read(cleanedTitle, pack).Seniority;
 }
@@ -63,21 +64,7 @@ internal sealed record TitleWords(IReadOnlyList<string> Words, IReadOnlyList<Ali
         var text = Normalizer.Normalize(title);
         var tokens = Tokenizer.Tokenize(text).Where(t => t.Kind != TokenKind.Symbol).ToList();
         var words = tokens.ConvertAll(t => Normalizer.FoldKey(text.Text.Substring(t.Start, t.Length)));
-        var matches = new List<AliasMatch>();
-        for (var i = 0; i < words.Count;)
-        {
-            var at = i;
-            var alias = pack.Aliases.FirstOrDefault(a => a.Tokens.Count <= words.Count - at && a.Tokens.SequenceEqual(words.Skip(at).Take(a.Tokens.Count)));
-            if (alias is null)
-            {
-                i++;
-                continue;
-            }
-
-            matches.Add(new(i, alias.Tokens.Count, alias));
-            i += alias.Tokens.Count;
-        }
-
+        var matches = MatchAliases(words, pack);
         var ladder = words.Count > 0 && pack.Ladders.TryGetValue(words[^1], out var last) ? last : null;
         var best = matches.OrderBy(m => m.Alias.Confidence).ThenByDescending(m => pack.Priority(m.Alias.Level)).FirstOrDefault();
         var seniority = best is not null ? Found(best.Start, best.Length, best.Alias)
@@ -90,5 +77,28 @@ internal sealed record TitleWords(IReadOnlyList<string> Words, IReadOnlyList<Ali
             var to = end < text.Text.Length ? text.Map[end] : title.Length;
             return new(alias.Level, alias.Confidence, title[text.Map[tokens[start].Start]..to]);
         }
+    }
+
+    /// <summary>The level aliases in a title's folded words, longest first at each position, outside the pack's not-level phrases.</summary>
+    internal static IReadOnlyList<AliasMatch> MatchAliases(IReadOnlyList<string> words, LanguagePack pack)
+    {
+        var inside = pack.InsideNotLevels(words);
+        var matches = new List<AliasMatch>();
+        for (var i = 0; i < words.Count;)
+        {
+            var at = i;
+            var alias = pack.Aliases.FirstOrDefault(a => a.Tokens.Count <= words.Count - at
+                && a.Tokens.Select((token, j) => !inside[at + j] && token == words[at + j]).All(same => same));
+            if (alias is null)
+            {
+                i++;
+                continue;
+            }
+
+            matches.Add(new(i, alias.Tokens.Count, alias));
+            i += alias.Tokens.Count;
+        }
+
+        return matches;
     }
 }

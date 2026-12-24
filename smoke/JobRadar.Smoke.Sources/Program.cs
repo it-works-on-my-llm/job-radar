@@ -67,7 +67,7 @@ try
     var posted = PostingDates.Posted(posting, source, new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
     Check(posted is { Confidence: Confidence.High, Value.Day: 2, SourcePath: "$.first_published" } && StructuredMapping.Default.ToMinorUnits(1.2345m, "KWD") == 1234, "posted date and minor units");
     var extracted = PostingExtractor.Extract(source, posting, DateTimeOffset.UnixEpoch.AddYears(60), new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
-    Check(extracted is { Company: "Acme", Department: "Engineering", ExtractorVersion: 1, Evidence.Length: > 0 } && extracted.EffectiveAt == extracted.PostedAt, "posting extractor");
+    Check(extracted is { Company: "Acme", Department: "Engineering", ExtractorVersion: 2, Evidence.Length: > 0 } && extracted.EffectiveAt == extracted.PostedAt, "posting extractor");
 
     // Discriminators after the other members, as AllowOutOfOrderMetadataProperties permits.
     var rules = RuleSet.Load("""
