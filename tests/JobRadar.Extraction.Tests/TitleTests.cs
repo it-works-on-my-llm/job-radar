@@ -53,6 +53,54 @@ public sealed class TitleTests
     [InlineData("Principal Engineer", "principal")]
     public void PhrasesThatOnlyLookLikeLevelsAreIgnored(string title, string? level) => Assert.Equal(level, Seniority.Detect(title)?.Level);
 
+    [Theory]
+    [InlineData("Executive Assistant to the CEO", null)]
+    [InlineData("Assistant to the Global Marketing Director", null)]
+    [InlineData("Chief of Staff to the CEO", null)]
+    [InlineData("Recruiter for Senior Engineers", null)]
+    [InlineData("Office of the Vice President", null)]
+    [InlineData("Junior Assistant to the Director of Sales", "junior")]
+    [InlineData("Mid to Senior Engineer", "senior")]
+    [InlineData("VP of Sales", "vp")]
+    [InlineData("Vice President of Sales", "vp")]
+    [InlineData("Head of Data", "head")]
+    [InlineData("Head of Senior Programs", "head")]
+    [InlineData("Director of Senior Programs", "director")]
+    [InlineData("Manager of Junior Programs", "junior")]
+    [InlineData("Chief of Staff Intern", "intern")]
+    [InlineData("Assistant to the CEO, Senior", "senior")]
+    [InlineData("Assistant to the CEO (Junior)", "junior")]
+    [InlineData("Assistant to the CEO - Junior", "junior")]
+    [InlineData("Assistant to the Dean/Provost Junior", "junior")]
+    [InlineData("Senior, for the Director", "senior")]
+    [InlineData("Assistant to the CEO II", "mid")]
+    public void LevelsThatBelongToSomeoneElseAreIgnored(string title, string? level) => Assert.Equal(level, Seniority.Detect(title)?.Level);
+
+    [Theory]
+    [InlineData("Staff RN")]
+    [InlineData("Staff Physicians")]
+    [InlineData("Staff Therapist")]
+    [InlineData("Staff Psychologist")]
+    [InlineData("Staff Veterinarian")]
+    [InlineData("Staff Assistant")]
+    [InlineData("Staff Development Coordinator")]
+    [InlineData("Medical Staff Coordinator")]
+    [InlineData("Support Staff")]
+    [InlineData("Kitchen Staff")]
+    [InlineData("Assistant Principal")]
+    [InlineData("Vice Principal")]
+    [InlineData("Elementary Principal")]
+    [InlineData("Senior Living Advisor")]
+    [InlineData("Senior Care Aide")]
+    [InlineData("Senior Services Coordinator")]
+    [InlineData("Senior Center Cook")]
+    [InlineData("Senior Housing Agent")]
+    [InlineData("Graduate Admissions Counselor")]
+    [InlineData("Graduate Program Coordinator")]
+    [InlineData("Graduate School Recruiter")]
+    [InlineData("Graduate Studies Advisor")]
+    public void MorePhrasesThatOnlyLookLikeLevels(string title) => Assert.Null(Seniority.Detect(title));
+
     [Fact]
     public void ATitleWithoutSeniorityHasNone() => Assert.Null(Seniority.Detect("Graphic Designer"));
 
@@ -66,6 +114,10 @@ public sealed class TitleTests
     [InlineData("Lead", "lead", "lead")]
     [InlineData("Senior Staff Nurse", "senior staff nurse", "staff nurse")]
     [InlineData("Chief of Staff", "chief of staff", "chief of staff")]
+    [InlineData("Executive Assistant to the CEO", "executive assistant to the ceo", "executive assistant to the ceo")]
+    [InlineData("Assistant Principal", "assistant principal", "assistant principal")]
+    [InlineData("Senior Living Advisor", "senior living advisor", "senior living advisor")]
+    [InlineData("Mid to Senior Engineer", "mid to senior engineer", "to engineer")]
     public void KeysAreDerived(string title, string titleKey, string familyKey) =>
         Assert.Equal(new TitleKeys(titleKey, familyKey), TitleKeys.Derive(title));
 }
